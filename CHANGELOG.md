@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
 
 ### Fixed
 - `findRelMe` now also finds `rel="me"` on `<link>` elements, as used in the `<head>` by Firefish and other servers. It previously only looked at `<a>`.
