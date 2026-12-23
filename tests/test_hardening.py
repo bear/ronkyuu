@@ -66,7 +66,7 @@ def test_explicit_none_disables_the_timeout():
 
 
 def test_fetch_reads_a_normal_page(server):
-    assert b"example.org" in fetch(server + "/page").content
+    assert fetch(server + "/page").content.startswith(b"<html>")
 
 
 def test_fetch_rejects_a_declared_oversize_body(server):
