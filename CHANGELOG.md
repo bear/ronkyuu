@@ -3,7 +3,7 @@
 ## 0.10.0
 
 ### Changed
-- Requires Python 3.10 or newer (3.9 is end-of-life). Tested on 3.10 through 3.15.
+- Requires Python 3.12 or newer. Tested on 3.12 through 3.15. Older Pythons can only resolve `soupsieve` versions with known vulnerabilities, since the fixes require Python 3.11.5 or newer.
 - Packaging moved to `pyproject.toml` (hatchling); `setup.py`, `setup.cfg`, `MANIFEST.in` and Pipenv are gone.
 - Runtime dependencies are now `requests>=2.33`, `beautifulsoup4` and `html5lib`. The unused `mf2py` dependency was removed.
 

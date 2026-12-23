@@ -58,7 +58,7 @@ class TestParsing(unittest.TestCase):
         with HTTMock(mock_response):
             mentions = findMentions(post_url, exclude_domains=["bear.im"])
             assert len(mentions["refs"]) > 0
-            assert "http://indiewebify.me/" in mentions["refs"]
+            assert {"http://indiewebify.me/"} <= mentions["refs"]
 
 
 class TestEndpoint(unittest.TestCase):

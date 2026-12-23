@@ -66,7 +66,7 @@ TODO: fill in details of how to use
 
 Requires
 ========
-Python 3.10+ -- see `pyproject.toml` for the full list
+Python 3.12+ -- see `pyproject.toml` for the full list
 
 Development uses [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/):
 
