@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 :copyright: (c) 2013-2021 by Mike Taylor and Kartik Prabhu
 :license: MIT, see LICENSE for more details.
@@ -12,16 +11,16 @@ https://github.com/django/django/blob/master/django/core/validators.py
     All rights reserved.
     BSD Licensed
 """
-import re
 
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 
-class RegexValidator(object):  # pylint: disable=R0205
-    """Abstract Class to validate URLs using given regular expressions
-    """
-    regex = ''
-    message = 'Enter a valid value.'
+class RegexValidator:  # pylint: disable=R0205
+    """Abstract Class to validate URLs using given regular expressions"""
+
+    regex = ""
+    message = "Enter a valid value."
 
     def __init__(self, regex=None, message=None):
         if regex is not None:
@@ -45,50 +44,52 @@ class RegexValidator(object):  # pylint: disable=R0205
 
 
 class URLValidator(RegexValidator):  # pylint: disable=R0903
-    """URL Validation using a regular expression
-    """
+    """URL Validation using a regular expression"""
+
     regex = re.compile(
-        r'^(?:[a-z0-9\.\-]*)://'  # scheme is validated separately
-        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|'  # domain...
-        r'localhost|'  # localhost...
-        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|'  # ...or ipv4
-        r'\[?[A-F0-9]*:[A-F0-9:]+\]?)'  # ...or ipv6
-        r'(?::\d+)?'  # optional port
-        r'(?:/?|[/?]\S+)$', re.IGNORECASE)
-    message = 'Enter a valid URL.'
+        r"^(?:[a-z0-9\.\-]*)://"  # scheme is validated separately
+        r"(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|"  # domain...
+        r"localhost|"  # localhost...
+        r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|"  # ...or ipv4
+        r"\[?[A-F0-9]*:[A-F0-9:]+\]?)"  # ...or ipv6
+        r"(?::\d+)?"  # optional port
+        r"(?:/?|[/?]\S+)$",
+        re.IGNORECASE,
+    )
+    message = "Enter a valid URL."
     # check only http and https
-    schemes = ['http', 'https']
+    schemes = ["http", "https"]
 
     def __init__(self, schemes=None, **kwargs):
-        super(URLValidator, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         if schemes is not None:
             self.schemes = schemes
 
     def __call__(self, value):
         e = ValueError(self.message)
         # Check for None, and empty string
-        if value in (None, ''):
+        if value in (None, ""):
             raise e
         value = str(value)
         # Check first if the scheme is valid
-        scheme = value.split('://')[0].lower()
+        scheme = value.split("://")[0].lower()
         if scheme not in self.schemes:
             raise e
 
         # Then check full URL
         try:
-            super(URLValidator, self).__call__(value)
+            super().__call__(value)
         except ValueError:
             # Trivial case failed. Try for possible IDN domain
             if value:
                 scheme, netloc, path, query, fragment = urlsplit(value)
                 try:
-                    netloc = netloc.encode('idna').decode('ascii')  # IDN -> ACE
+                    netloc = netloc.encode("idna").decode("ascii")  # IDN -> ACE
                 except UnicodeError:  # invalid domain part
-                    raise e
+                    raise e from None
                 url = urlunsplit((scheme, netloc, path, query, fragment))
-                super(URLValidator, self).__call__(url)
+                super().__call__(url)
             else:
-                raise e
+                raise e from None
         else:
             url = value

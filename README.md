@@ -66,8 +66,18 @@ TODO: fill in details of how to use
 
 Requires
 ========
-Python v3.9+ -- see `Pipfile` for the full list
+Python 3.10+ -- see `pyproject.toml` for the full list
 
-The `Makefile` takes advantage of `Pipenv` (which will use `pyenv` if installed) to manage the Python dependencies.
+Development uses [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/):
+
+```
+just sync    # create .venv and install dependencies
+just check   # lint (ruff) + tests
+just cov     # tests with coverage
+just audit   # scan locked dependencies for known vulnerabilities
+just upgrade # refresh uv.lock
+```
+
+Tests that need live network access are marked `network` and skipped by default; run them with `just test-all`.
 
 For testing we use [httmock](https://pypi.python.org/pypi/httmock/) to mock the web calls.

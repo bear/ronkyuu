@@ -1,17 +1,18 @@
-# -*- coding: utf-8 -*-
 """
 :copyright: (c) 2013-2021 by Mike Taylor and Kartik Prabhu
 :license: MIT, see LICENSE for more details.
 
 IndieWeb Rel=Me Tools
 """
+
 from urllib.parse import urlparse
+
 import requests
 from bs4 import BeautifulSoup
-from .tools import normalizeURL, cleanURL
 
+from .tools import cleanURL, normalizeURL
 
-_html_parser = 'html5lib'   # 'html.parser', 'lxml', 'lxml-xml'
+_html_parser = "html5lib"  # 'html.parser', 'lxml', 'lxml-xml'
 
 
 # see http://microformats.org/wiki/rel-me for the spec
@@ -64,22 +65,16 @@ def findRelMe(sourceURL):
     :rtype: dictionary of RelMe references
     """
     r = requests.get(sourceURL)
-    result = {'status':  r.status_code,
-              'headers': r.headers,
-              'history': r.history,
-              'content': r.text,
-              'relme':   [],
-              'url':     sourceURL
-              }
+    result = {"status": r.status_code, "headers": r.headers, "history": r.history, "content": r.text, "relme": [], "url": sourceURL}
     if r.status_code == requests.codes.ok:  # pylint: disable=no-member
         dom = BeautifulSoup(r.text, _html_parser)
-        for link in dom.find_all('a', rel='me'):
-            rel  = link.get('rel')
-            href = link.get('href')
+        for link in dom.find_all("a", rel="me"):
+            rel = link.get("rel")
+            href = link.get("href")
             if rel is not None and href is not None:
                 url = urlparse(href)
-                if url is not None and url.scheme in ('http', 'https'):
-                    result['relme'].append(cleanURL(href))
+                if url is not None and url.scheme in ("http", "https"):
+                    result["relme"].append(cleanURL(href))
     return result
 
 
@@ -95,15 +90,15 @@ def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=Non
     :param resourceRelMes: optional list of rel="me" links found within resource URL
     :rtype: True if confirmed
     """
-    result  = False
+    result = False
     profile = normalizeURL(profileURL)
 
     if profileRelMes is None:
         profileRelMe = findRelMe(profileURL)
-        profileRelMes = profileRelMe['relme']
+        profileRelMes = profileRelMe["relme"]
     if resourceRelMes is None:
         resourceRelMe = findRelMe(resourceURL)
-        resourceRelMes = resourceRelMe['relme']
+        resourceRelMes = resourceRelMe["relme"]
 
     for url in resourceRelMes:
         if profile in (url, normalizeURL(url)):
