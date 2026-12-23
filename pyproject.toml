@@ -41,6 +41,7 @@ dev = [
     "pip-audit>=2.7",
     "build",
     "twine",
+    "rust-just",
 ]
 
 [tool.hatch.version]
