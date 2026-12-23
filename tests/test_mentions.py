@@ -102,7 +102,9 @@ class TestDiscoveryRedirect(unittest.TestCase):
 
         assert retCode == 200
         assert wmUrl.netloc == "webmention.rocks"
-        assert wmUrl.path.startswith("/test/23/webmention-endpoint/")
+        # /test/23/page redirects to /test/23/page/<token> and the endpoint is relative,
+        # so it resolves against the final URL (not against /test/23/page)
+        assert wmUrl.path.startswith("/test/23/page/webmention-endpoint/")
 
 
 @pytest.mark.network
