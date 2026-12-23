@@ -11,6 +11,7 @@
 - Dependency pins refreshed; the old lockfile pinned versions of `urllib3`, `requests`, `certifi` and others with known vulnerabilities.
 
 ### Development
+- Added a security policy (`SECURITY.md`) with private vulnerability reporting.
 - Development uses `uv` and `just`; linting and formatting use `ruff`.
 - CI runs on GitHub Actions (all pull requests, including forks); CircleCI remains for branch builds.
 - Releases are published to PyPI from GitHub Actions with trusted publishing (no API tokens).
