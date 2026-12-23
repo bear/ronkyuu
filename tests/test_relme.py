@@ -24,11 +24,11 @@ other_html = Path("./tests/data/relme_tantek.html").read_text()
 
 @all_requests
 def _mock(url, request):  # pylint: disable=unused-argument
-    if "code-bear.com" in url:
+    if url.netloc == "code-bear.com":
         return profile_html
-    if "bear.im" in url:
+    if url.netloc == "bear.im":
         return profile_html
-    if "twitter.com" in url:
+    if url.netloc == "twitter.com":
         return twitter_html
     return other_html
 

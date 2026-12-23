@@ -28,10 +28,9 @@ test-all:
 cov:
     {{uv}} pytest --cov --cov-report=term-missing --cov-report=xml
 
-# scan locked dependencies for known vulnerabilities
+# scan every locked dependency (all Python-version forks) for known vulnerabilities
 audit:
-    uv export --locked --no-emit-project --no-hashes -o .just-audit.txt
-    {{uv}} pip-audit --no-deps --disable-pip -r .just-audit.txt
+    uv audit --locked --preview-features audit-command
 
 # refresh the lockfile to the newest allowed versions
 upgrade:
