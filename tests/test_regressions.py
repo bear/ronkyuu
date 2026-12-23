@@ -7,8 +7,6 @@ Regression tests for bugs found in a security review:
 * confirmRelMe returned True for unreachable URLs and checked only one direction
 """
 
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 import pytest
@@ -16,34 +14,6 @@ from httmock import HTTMock, all_requests, response
 
 from ronkyuu import confirmRelMe, discoverEndpoint
 from ronkyuu.tools import getURLChain, normalizeURL, parse_link_header
-
-REDIRECTS = {"/a": "/b", "/b": "/c", "/short": "/me"}
-
-
-class _Handler(BaseHTTPRequestHandler):
-    def _respond(self):
-        target = REDIRECTS.get(self.path)
-        self.send_response(301 if target else 200)
-        if target:
-            self.send_header("Location", target)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-
-    do_HEAD = do_GET = _respond
-
-    def log_message(self, *args):
-        pass
-
-
-@pytest.fixture(scope="module")
-def server():
-    srv = HTTPServer(("127.0.0.1", 0), _Handler)
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
-    yield f"http://127.0.0.1:{srv.server_port}"
-    srv.shutdown()
-    srv.server_close()
-    thread.join()
 
 
 @all_requests
@@ -60,8 +30,9 @@ def _down(url, request):  # pylint: disable=unused-argument
 
 
 def test_discover_endpoint_verifies_tls():
-    fake = mock.Mock(status_code=404, headers={}, text="")
-    with mock.patch("ronkyuu.webmention.requests.get", return_value=fake) as get:
+    fake = mock.Mock(status_code=404, headers={}, text="", url="https://example.com/post", history=[])
+    fake.iter_content.return_value = iter([])
+    with mock.patch("ronkyuu.tools.requests.get", return_value=fake) as get:
         discoverEndpoint("https://example.com/post")
     assert get.call_args.kwargs["verify"] is True
 

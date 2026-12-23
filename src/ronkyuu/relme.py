@@ -10,9 +10,10 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import cleanURL, normalizeURL
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, cleanURL, fetch, getParser, normalizeURL
 
-_html_parser = "html5lib"  # 'html.parser', 'lxml', 'lxml-xml'
+# most rel="me" links that will be checked (one HEAD request each) per page
+MAX_RELME_LINKS = 25
 
 
 # see http://microformats.org/wiki/rel-me for the spec
@@ -55,19 +56,22 @@ _html_parser = "html5lib"  # 'html.parser', 'lxml', 'lxml-xml'
 #
 
 
-def findRelMe(sourceURL):
+def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAULT_MAX_BYTES):
     """Find all <a /> elements in the given html for a post.
 
     If any have an href attribute that is rel="me" then include
     it in the result.
 
     :param sourceURL: the URL for the post we are scanning
+    :param timeout: timeout in seconds for the web request
+    :param headers: optional headers to send
+    :param max_bytes: largest response body to read; None for no limit
     :rtype: dictionary of RelMe references
     """
-    r = requests.get(sourceURL)
+    r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
     result = {"status": r.status_code, "headers": r.headers, "history": r.history, "content": r.text, "relme": [], "url": sourceURL}
     if r.status_code == requests.codes.ok:  # pylint: disable=no-member
-        dom = BeautifulSoup(r.text, _html_parser)
+        dom = BeautifulSoup(r.text, getParser())
         for link in dom.find_all("a", rel="me"):
             rel = link.get("rel")
             href = link.get("href")
@@ -78,15 +82,19 @@ def findRelMe(sourceURL):
     return result
 
 
-def _links_to(links, target, targetNormalized):
-    """True if any of :links: is, or redirects to, the normalized :target:"""
-    for url in links:
-        if url in (target, targetNormalized) or normalizeURL(url) == targetNormalized:
-            return True
-    return False
+def _links_to(links, target, targetNormalized, timeout=DEFAULT_TIMEOUT):
+    """True if any of :links: is, or redirects to, the normalized :target:
+
+    Exact matches are free. Resolving a link costs a request, so at most
+    MAX_RELME_LINKS of them are resolved: a hostile page cannot make us fetch
+    thousands of URLs.
+    """
+    if any(url in (target, targetNormalized) for url in links):
+        return True
+    return any(normalizeURL(url, timeout=timeout) == targetNormalized for url in links[:MAX_RELME_LINKS])
 
 
-def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=None):
+def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=None, timeout=DEFAULT_TIMEOUT):
     """Determine if a given :resourceURL: is authoritative for the :profileURL:
 
     Both directions must hold: the profile must list the resource as a
@@ -100,16 +108,17 @@ def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=Non
     :param resourceURL: URL of the resource to validate
     :param profileRelMes: optional list of rel="me" links within the profile URL
     :param resourceRelMes: optional list of rel="me" links found within resource URL
+    :param timeout: timeout in seconds for each web request
     :rtype: True if confirmed
     """
-    profile = normalizeURL(profileURL)
-    resource = normalizeURL(resourceURL)
+    profile = normalizeURL(profileURL, timeout=timeout)
+    resource = normalizeURL(resourceURL, timeout=timeout)
     if profile is None or resource is None:
         return False
 
     if profileRelMes is None:
-        profileRelMes = findRelMe(profileURL)["relme"]
+        profileRelMes = findRelMe(profileURL, timeout=timeout)["relme"]
     if resourceRelMes is None:
-        resourceRelMes = findRelMe(resourceURL)["relme"]
+        resourceRelMes = findRelMe(resourceURL, timeout=timeout)["relme"]
 
-    return _links_to(profileRelMes, resourceURL, resource) and _links_to(resourceRelMes, profileURL, profile)
+    return _links_to(profileRelMes, resourceURL, resource, timeout) and _links_to(resourceRelMes, profileURL, profile, timeout)

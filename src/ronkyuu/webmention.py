@@ -10,19 +10,8 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import parse_link_header
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
 from .validators import URLValidator
-
-_html_parser = "html5lib"  # 'html.parser', 'lxml', 'lxml-xml'
-
-
-def setParser(htmlParser="html5lib"):
-    """Allow consumers of Ronkyuu to change the default
-    HTML parser BeautifulSoup will use to parse the returned HTML
-    """
-    global _html_parser  # pylint: disable=global-statement
-    _html_parser = htmlParser
-
 
 # User Aaron posts a blog post on his blog
 # User Barnaby writes post on his blog that links to Aaron's post.
@@ -38,7 +27,16 @@ def setParser(htmlParser="html5lib"):
 # processing stops)
 
 
-def findMentions(sourceURL, targetURL=None, exclude_domains=None, content=None, test_urls=True, headers=None, timeout=None):
+def findMentions(
+    sourceURL,
+    targetURL=None,
+    exclude_domains=None,
+    content=None,
+    test_urls=True,
+    headers=None,
+    timeout=DEFAULT_TIMEOUT,
+    max_bytes=DEFAULT_MAX_BYTES,
+):
     """Find all <a /> elements in the given html for a post. Only scan html element matching all criteria in look_in.
 
     optionally the content to be scanned can be given as an argument.
@@ -55,7 +53,9 @@ def findMentions(sourceURL, targetURL=None, exclude_domains=None, content=None, 
     :param headers: optional headers to send with any web requests
     :type headers: dict
     :param timeout: optional timeout for web requests
-    :type timeout float
+    :type timeout: float
+    :param max_bytes: largest response body to read; None for no limit
+    :type max_bytes: int
     :rtype: dictionary of Mentions
     """
     __doc__ = None  # pylint: disable=redefined-builtin
@@ -73,7 +73,7 @@ def findMentions(sourceURL, targetURL=None, exclude_domains=None, content=None, 
             "headers": None,
         }
     else:
-        r = requests.get(sourceURL, verify=True, headers=headers, timeout=timeout)
+        r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
         result = {"status": r.status_code, "headers": r.headers}
         # Check for character encodings and use 'correct' data
         if "charset" in r.headers.get("content-type", ""):
@@ -90,7 +90,7 @@ def findMentions(sourceURL, targetURL=None, exclude_domains=None, content=None, 
             # result.update({'content': unicode(__doc__)})
             result.update({"content": str(__doc__)})
         else:
-            __doc__ = BeautifulSoup(content, _html_parser)
+            __doc__ = BeautifulSoup(content, getParser())
             result.update({"content": content})
 
         # try to find first h-entry else use full document
@@ -124,7 +124,7 @@ def findEndpoint(html):
     poss_rels = ["webmention", "http://webmention.org", "http://webmention.org/", "https://webmention.org", "https://webmention.org/"]
 
     # find elements with correct rels and a href value
-    all_links = BeautifulSoup(html, _html_parser).find_all(rel=poss_rels, href=True)
+    all_links = BeautifulSoup(html, getParser()).find_all(rel=poss_rels, href=True)
     for link in all_links:
         s = link.get("href", None)
         if s is not None:
@@ -133,7 +133,9 @@ def findEndpoint(html):
     return None
 
 
-def discoverEndpoint(sourceURL, test_urls=True, headers=None, timeout=None, request=None, debug=False):
+def discoverEndpoint(
+    sourceURL, test_urls=True, headers=None, timeout=DEFAULT_TIMEOUT, request=None, debug=False, max_bytes=DEFAULT_MAX_BYTES
+):
     """Discover any WebMention endpoint for a given URL.
 
     :param link: URL to discover WebMention endpoint
@@ -141,7 +143,9 @@ def discoverEndpoint(sourceURL, test_urls=True, headers=None, timeout=None, requ
     :param headers: optional headers to send with any web requests
     :type headers dict
     :param timeout: optional timeout for web requests
-    :type timeout float
+    :type timeout: float
+    :param max_bytes: largest response body to read; None for no limit
+    :type max_bytes: int
     :param request: optional Requests request object to avoid another GET
     :rtype: tuple (status_code, URL, [debug])
     """
@@ -157,7 +161,7 @@ def discoverEndpoint(sourceURL, test_urls=True, headers=None, timeout=None, requ
         if request is not None:
             targetRequest = request
         else:
-            targetRequest = requests.get(sourceURL, verify=True, headers=headers, timeout=timeout)
+            targetRequest = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
         returnCode = targetRequest.status_code
         debugOutput.append(f"{returnCode} {sourceURL}")
         if returnCode == requests.codes.ok:  # pylint: disable=no-member
@@ -179,7 +183,8 @@ def discoverEndpoint(sourceURL, test_urls=True, headers=None, timeout=None, requ
                 if endpointURL:
                     debugOutput.append("found in body")
             if endpointURL is not None:
-                endpointURL = urljoin(sourceURL, endpointURL)
+                # a relative endpoint is relative to the page it was found on, after redirects
+                endpointURL = urljoin(targetRequest.url or sourceURL, endpointURL)
     except (
         requests.exceptions.RequestException,
         requests.exceptions.ConnectionError,
@@ -196,7 +201,17 @@ def discoverEndpoint(sourceURL, test_urls=True, headers=None, timeout=None, requ
     return (returnCode, endpointURL)
 
 
-def sendWebmention(sourceURL, targetURL, webmention=None, test_urls=True, vouchDomain=None, headers=None, timeout=None, debug=False):
+def sendWebmention(
+    sourceURL,
+    targetURL,
+    webmention=None,
+    test_urls=True,
+    vouchDomain=None,
+    headers=None,
+    timeout=DEFAULT_TIMEOUT,
+    debug=False,
+    max_bytes=DEFAULT_MAX_BYTES,
+):
     """Send to the :targetURL: a WebMention for the :sourceURL:
 
     The WebMention will be discovered if not given in the :webmention:
@@ -209,7 +224,9 @@ def sendWebmention(sourceURL, targetURL, webmention=None, test_urls=True, vouchD
     :param headers: optional headers to send with any web requests
     :type headers dict
     :param timeout: optional timeout for web requests
-    :type timeout float
+    :type timeout: float
+    :param max_bytes: largest response body to read; None for no limit
+    :type max_bytes: int
 
     :rtype: HTTPrequest object if WebMention endpoint was valid
     """
@@ -224,14 +241,12 @@ def sendWebmention(sourceURL, targetURL, webmention=None, test_urls=True, vouchD
     originalURL = targetURL
     result = None
     try:
-        targetRequest = requests.get(targetURL)
+        targetRequest = fetch(targetURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
 
         if targetRequest.status_code == requests.codes.ok:  # pylint: disable=no-member
-            if len(targetRequest.history) > 0:
-                redirect = targetRequest.history[-1]
-                if (redirect.status_code == 301 or redirect.status_code == 302) and "Location" in redirect.headers:
-                    targetURL = urljoin(targetURL, redirect.headers["Location"])
-                    debugOutput.append(f"targetURL redirected: {targetURL}")
+            if targetRequest.history and targetRequest.url:
+                targetURL = targetRequest.url
+                debugOutput.append(f"targetURL redirected: {targetURL}")
         if webmention is None:
             wResult = discoverEndpoint(targetURL, headers=headers, timeout=timeout, request=targetRequest, debug=debug)
             if debug:

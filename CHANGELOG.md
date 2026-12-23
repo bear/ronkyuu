@@ -3,11 +3,18 @@
 ## 0.10.0
 
 ### Changed
+- Network calls now have limits by default. `timeout` defaults to 30 seconds (it was `None`, meaning wait forever) and pages are read up to 10 MiB, decompressed. `findMentions`, `discoverEndpoint` and `sendWebmention` take `max_bytes`; `findRelMe`, `confirmRelMe`, `normalizeURL` and `getURLChain` take `timeout`. Pass `None` to disable either. An oversize response raises `ResponseTooLarge` (a `requests` exception); `discoverEndpoint` and `sendWebmention` report it as a failed request.
+- `confirmRelMe` resolves at most 25 links per page, so a hostile page cannot trigger thousands of requests.
+- `setParser` now applies to rel=me parsing too, and is available as `ronkyuu.setParser`; it previously affected only webmention parsing.
 - Requires Python 3.12 or newer. Tested on 3.12 through 3.15. Older Pythons can only resolve `soupsieve` versions with known vulnerabilities, since the fixes require Python 3.11.5 or newer.
 - Packaging moved to `pyproject.toml` (hatchling); `setup.py`, `setup.cfg`, `MANIFEST.in` and Pipenv are gone.
 - Runtime dependencies are now `requests>=2.33`, `beautifulsoup4` and `html5lib`. The unused `mf2py` dependency was removed.
 
 ### Fixed
+- `sendWebmention` made its first request without the caller's `headers` or `timeout`.
+- Relative webmention endpoints are resolved against the final URL after redirects, not the URL that was requested.
+- `discoverConfig` leaked file handles.
+- `examples/send_mention.py` passed its domain list as `targetURL` and never reported success.
 - `confirmRelMe` now requires the link in both directions (the profile must list the resource and the resource must list the profile). It previously checked only the resource's links, so any page could claim any profile. **Behaviour change.**
 - `confirmRelMe` returned `True` when the profile and a rel=me link were both unreachable (`None == None`); it now returns `False` if the profile or resource cannot be fetched.
 - `normalizeURL` / `getURLChain` returned the last URL that redirected instead of the final destination; the chain now ends at the final URL.
