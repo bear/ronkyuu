@@ -36,7 +36,23 @@ ROUTES = {
     "/to-localhost": ("body", "text/html", b'<link rel="webmention" href="http://localhost:9/wm">', True),
     "/to-linklocal": ("body", "text/html", b'<link rel="webmention" href="http://169.254.169.254/latest/meta-data">', True),
     "/to-private": ("body", "text/html", b'<link rel="webmention" href="http://10.0.0.5/wm">', True),
+    # rules that must keep working while the gaps above are fixed
+    "/rel-multi-a": ("body", "text/html", b"", True, [("Link", '</m1>; rel="other webmention"')]),
+    "/rel-multi-b": ("body", "text/html", b"", True, [("Link", '</m2>; rel="webmention other"')]),
+    "/header-and-html": (
+        "body",
+        "text/html",
+        b'<link rel="webmention" href="/from-html">',
+        True,
+        [("Link", '</from-header>; rel="webmention"')],
+    ),
+    "/two-links": ("body", "text/html", b'<link rel="webmention" href="/l1"><link rel="webmention" href="/l2">', True),
+    "/xhtml": ("body", "application/xhtml+xml", b'<html><head><link rel="webmention" href="/x"/></head></html>', True),
+    "/html-charset": ("body", "text/html; charset=utf-8", b'<link rel="webmention" href="/c">', True),
     # rel=me
+    "/relme-link-upper": ("body", "text/html", b'<html><head><link rel="ME" href="https://social.example/@bear"></head></html>', True),
+    "/relme-token-case": ("body", "text/html", b'<a rel="Me authn" href="https://social.example/@bear">me</a>', True),
+    "/relme-multi": ("body", "text/html", b'<a rel="authn me" href="https://social.example/@bear">me</a>', True),
     "/relme-upper": ("body", "text/html", b'<a rel="ME" href="https://social.example/@bear">me</a>', True),
 }
 
