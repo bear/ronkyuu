@@ -57,10 +57,11 @@ MAX_RELME_LINKS = 25
 
 
 def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAULT_MAX_BYTES):
-    """Find all <a /> elements in the given html for a post.
+    """Find all <a /> and <link /> elements in the given html for a post.
 
-    If any have an href attribute that is rel="me" then include
-    it in the result.
+    If any have an href attribute and rel="me" then include
+    it in the result. (Some servers, such as Firefish, put their rel="me"
+    links in <link /> elements in the page head.)
 
     :param sourceURL: the URL for the post we are scanning
     :param timeout: timeout in seconds for the web request
@@ -72,7 +73,7 @@ def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAUL
     result = {"status": r.status_code, "headers": r.headers, "history": r.history, "content": r.text, "relme": [], "url": sourceURL}
     if r.status_code == requests.codes.ok:  # pylint: disable=no-member
         dom = BeautifulSoup(r.text, getParser())
-        for link in dom.find_all("a", rel="me"):
+        for link in dom.find_all(["a", "link"], rel="me"):
             rel = link.get("rel")
             href = link.get("href")
             if rel is not None and href is not None:

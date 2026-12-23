@@ -79,3 +79,32 @@ class TestInvalidRelMeSimple(unittest.TestCase):
 #             relmeTarget  = findRelMe(twitter_url)
 
 #             assert confirmRelMe(profile_url, twitter_url, relmeProfile['relme'], relmeTarget['relme'])
+
+
+class TestRelMeInLinkElement(unittest.TestCase):
+    """rel="me" can be on <link> in the head as well as on <a>"""
+
+    html = (
+        "<html><head>"
+        '<link rel="me" href="https://social.example/@bear">'
+        '<link rel="me authn" href="https://other.example/bear">'
+        '<link rel="stylesheet" href="https://cdn.example/style.css">'
+        '<link rel="me">'
+        "</head><body>"
+        '<a rel="me nofollow" href="https://github.example/bear">GitHub</a>'
+        '<a href="https://unrelated.example/">no rel</a>'
+        "</body></html>"
+    )
+
+    def runTest(self):
+        @all_requests
+        def page(url, request):  # pylint: disable=unused-argument
+            return self.html
+
+        with HTTMock(page):
+            found = findRelMe("https://bear.example/")["relme"]
+        assert sorted(found) == [
+            "https://github.example/bear",
+            "https://other.example/bear",
+            "https://social.example/@bear",
+        ]

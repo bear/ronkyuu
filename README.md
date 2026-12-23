@@ -7,7 +7,8 @@
 
 Python package to help with parsing, handling and other manipulations of the IndieWeb Toolkit items, such as:
 * [Webmention](http://indiewebcamp.com/webmention)
- * Discovery of mentions in a publisher's post, the handling of finding what the Webmention callback is for the reference and also handling of incoming Webmention requests are handled.
+ * Discovery of mentions in a publisher's post, finding the Webmention endpoint for a reference, and sending Webmentions.
+ * Tools for the receiving side too: verifying that a `source` really links to your `target`. Ronkyuu does not run a web server, so you provide the `/webmention` endpoint yourself (see [Receiving webmentions](#receiving-webmentions)).
 * [RelMe](http://microformats.org/wiki/rel-me)
  * Take a source URL and a resource URL that is supposed to be a rel=me for the source and verify that it is.
 
@@ -37,6 +38,24 @@ findMentions(sourceURL, targetURL, ...)
 Find all `<a />` elements in the html returned for a post.
 If any have an `href` attribute that is not from the one of the items in domains, append it to our lists.
 
+Receiving webmentions
+---------------------
+Ronkyuu does not listen for requests: your web application provides a `/webmention` endpoint that accepts a `POST` with `source` and `target` form fields (and optionally `vouch`). Ronkyuu helps with the verification step, once you have those two values:
+
+```python
+import ronkyuu
+
+
+def verify_webmention(source, target):
+    """Call from your /webmention handler. Returns True if `source` links to `target`."""
+    # 1. check that `target` is a page you actually serve (your code)
+    # 2. fetch the source and look for a link to the target
+    mentions = ronkyuu.findMentions(source, targetURL=target)
+    return mentions["status"] == 200 and target in mentions["refs"]
+```
+
+Respond with `202 Accepted` and verify in the background if you can, and reject sources you do not want to fetch. The `source` URL comes from a stranger, so see `SECURITY.md` about refusing private and loopback addresses; `findMentions` applies a timeout and a response size limit by default.
+
 findEndpoint(html)
 ------------------
 Search the given `html` content for all `<link />` elements and return any discovered WebMention URL.
@@ -54,12 +73,12 @@ RelMe
 =====
 findRelMe(sourceURL)
 --------------------
-Find all `<a />` elements in the given html for a post.
-If any have an href attribute that is `rel="me"` then include it in the result.
+Find all `<a />` and `<link />` elements in the given html for a post.
+If any have an href attribute and `rel="me"` then include it in the result.
 
 confirmRelMe(profileURL, resourceURL, profileRelMes, resourceRelMes)
 --------------------------------------------------------------------
-Determine if a given `resourceURL` is authoritative for the `profileURL`.
+Determine if a given `resourceURL` is authoritative for the `profileURL`. Both must link to each other with `rel="me"` (directly or through redirects), and `False` is returned if either cannot be fetched.
 The list of `rel="me"` links will be discovered if not provided in the optional `profileRelMes` parameter or the `resourceRelMes` parameter.
 
 Validators
