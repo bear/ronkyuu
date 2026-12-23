@@ -157,7 +157,7 @@ def discoverEndpoint(sourceURL, test_urls=True, headers=None, timeout=None, requ
         if request is not None:
             targetRequest = request
         else:
-            targetRequest = requests.get(sourceURL, verify=False, headers=headers, timeout=timeout)
+            targetRequest = requests.get(sourceURL, verify=True, headers=headers, timeout=timeout)
         returnCode = targetRequest.status_code
         debugOutput.append(f"{returnCode} {sourceURL}")
         if returnCode == requests.codes.ok:  # pylint: disable=no-member

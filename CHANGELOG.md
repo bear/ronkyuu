@@ -7,7 +7,14 @@
 - Packaging moved to `pyproject.toml` (hatchling); `setup.py`, `setup.cfg`, `MANIFEST.in` and Pipenv are gone.
 - Runtime dependencies are now `requests>=2.33`, `beautifulsoup4` and `html5lib`. The unused `mf2py` dependency was removed.
 
+### Fixed
+- `confirmRelMe` now requires the link in both directions (the profile must list the resource and the resource must list the profile). It previously checked only the resource's links, so any page could claim any profile. **Behaviour change.**
+- `confirmRelMe` returned `True` when the profile and a rel=me link were both unreachable (`None == None`); it now returns `False` if the profile or resource cannot be fetched.
+- `normalizeURL` / `getURLChain` returned the last URL that redirected instead of the final destination; the chain now ends at the final URL.
+- A malformed `Link` header from a remote server (for example an unbalanced quote) raised `ValueError` out of `discoverEndpoint`; such entries are now skipped.
+
 ### Security
+- `discoverEndpoint` no longer disables TLS certificate verification.
 - Dependency pins refreshed; the old lockfile pinned versions of `urllib3`, `requests`, `certifi` and others with known vulnerabilities.
 
 ### Development

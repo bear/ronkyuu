@@ -42,15 +42,17 @@ def discoverConfig(cfgFilename=None):
 
 
 def getURLChain(targetURL):
-    """For the given URL, return the chain of URLs following any redirects"""
+    """For the given URL, return (ok, chain): the chain of URLs followed through
+    any redirects, ending with the final URL. The chain is empty if there were
+    no redirects."""
     ok = False
     chain = []
     try:
         r = requests.head(targetURL, allow_redirects=True)
         ok = r.status_code == requests.codes.ok  # pylint: disable=no-member
-        if ok:
-            for resp in r.history:
-                chain.append(resp.url)
+        if ok and r.history:
+            # r.history holds the responses that redirected; the final URL is r.url
+            chain = [resp.url for resp in r.history] + [r.url]
     except (
         requests.exceptions.RequestException,
         requests.exceptions.ConnectionError,
@@ -100,15 +102,16 @@ def parse_link_header(link):
     """
     rel_dict = {}
     for rels in link.split(","):
-        rel_break = quoted_split(rels, ";")
         try:
+            rel_break = quoted_split(rels, ";")
             rel_url = re.search("<(.+?)>", rel_break[0]).group(1)
             rel_names = quoted_split(rel_break[1], "=")[-1]
             if rel_names.startswith('"') and rel_names.endswith('"'):
                 rel_names = rel_names[1:-1]
             for name in rel_names.split():
                 rel_dict[name] = rel_url
-        except (AttributeError, IndexError):
+        except (AttributeError, IndexError, ValueError):
+            # malformed entry (for example an unbalanced quote): skip it
             pass
 
     return rel_dict

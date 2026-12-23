@@ -78,8 +78,20 @@ def findRelMe(sourceURL):
     return result
 
 
+def _links_to(links, target, targetNormalized):
+    """True if any of :links: is, or redirects to, the normalized :target:"""
+    for url in links:
+        if url in (target, targetNormalized) or normalizeURL(url) == targetNormalized:
+            return True
+    return False
+
+
 def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=None):
     """Determine if a given :resourceURL: is authoritative for the :profileURL:
+
+    Both directions must hold: the profile must list the resource as a
+    rel="me" link, and the resource must list the profile. If either URL
+    cannot be fetched the answer is False.
 
     TODO add https/http filtering for those who wish to limit/restrict urls to match fully
     TODO add code to ensure that each item in the redirect chain is authoritative
@@ -90,19 +102,14 @@ def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=Non
     :param resourceRelMes: optional list of rel="me" links found within resource URL
     :rtype: True if confirmed
     """
-    result = False
     profile = normalizeURL(profileURL)
+    resource = normalizeURL(resourceURL)
+    if profile is None or resource is None:
+        return False
 
     if profileRelMes is None:
-        profileRelMe = findRelMe(profileURL)
-        profileRelMes = profileRelMe["relme"]
+        profileRelMes = findRelMe(profileURL)["relme"]
     if resourceRelMes is None:
-        resourceRelMe = findRelMe(resourceURL)
-        resourceRelMes = resourceRelMe["relme"]
+        resourceRelMes = findRelMe(resourceURL)["relme"]
 
-    for url in resourceRelMes:
-        if profile in (url, normalizeURL(url)):
-            result = True
-            break
-
-    return result
+    return _links_to(profileRelMes, resourceURL, resource) and _links_to(resourceRelMes, profileURL, profile)
