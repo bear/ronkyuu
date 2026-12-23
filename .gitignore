@@ -52,3 +52,7 @@ violations.flake8.txt
 
 # Built docs
 doc/_build/**
+.venv
+.ruff_cache
+.pytest_cache
+.just-audit.txt
