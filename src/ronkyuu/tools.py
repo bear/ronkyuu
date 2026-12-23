@@ -13,6 +13,58 @@ from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
+# Network defaults. Pass timeout=None / max_bytes=None to a function to disable.
+DEFAULT_TIMEOUT = 30  # seconds
+DEFAULT_MAX_BYTES = 10 * 1024 * 1024  # largest response body that will be read
+
+_html_parser = "html5lib"  # 'html.parser', 'lxml', 'lxml-xml'
+
+
+def setParser(htmlParser="html5lib"):
+    """Allow consumers of Ronkyuu to change the default
+    HTML parser BeautifulSoup will use to parse the returned HTML
+    """
+    global _html_parser  # pylint: disable=global-statement
+    _html_parser = htmlParser
+
+
+def getParser():
+    """Return the name of the HTML parser BeautifulSoup is told to use"""
+    return _html_parser
+
+
+class ResponseTooLarge(requests.exceptions.RequestException):
+    """A response body was larger than the allowed maximum"""
+
+
+def fetch(url, headers=None, timeout=DEFAULT_TIMEOUT, max_bytes=DEFAULT_MAX_BYTES, verify=True):
+    """GET :url: and read at most :max_bytes: of the (decoded) body.
+
+    Raises ResponseTooLarge, a requests RequestException, if the body is bigger.
+    The returned response has its content loaded, so .text and .content work.
+    """
+    r = requests.get(url, headers=headers, timeout=timeout, verify=verify, stream=True)
+    try:
+        if max_bytes is None:
+            r.content  # noqa: B018 - reads and caches the body
+            return r
+        declared = r.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > max_bytes:
+            raise ResponseTooLarge(f"response is {declared} bytes, limit is {max_bytes}")
+        chunks, size = [], 0
+        for chunk in r.iter_content(chunk_size=65536):
+            size += len(chunk)
+            if size > max_bytes:
+                raise ResponseTooLarge(f"response is larger than the {max_bytes} byte limit")
+            chunks.append(chunk)
+        r._content = b"".join(chunks)
+        r._content_consumed = True
+        return r
+    except BaseException:
+        r.close()
+        raise
+
+
 cfgFilenames = ("ronkyuu.cfg", ".ronkyuu.cfg")
 cfgFilepaths = (os.getcwd(), "~/", "~/.ronkyuu/")
 
@@ -23,6 +75,11 @@ for p in cfgFilepaths:
         possibleConfigFiles.append(os.path.join(p, f))
 
 
+def _load_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+
 def discoverConfig(cfgFilename=None):
     """Discover if the given or located configuration file is valie"""
     result = {}
@@ -31,24 +88,24 @@ def discoverConfig(cfgFilename=None):
         for possibleFile in possibleConfigFiles:
             possibleFile = os.path.expanduser(possibleFile)
             if os.path.exists(possibleFile):
-                result = json.load(open(possibleFile))
+                result = _load_json(possibleFile)
                 break
     else:
         possibleFile = os.path.expanduser(cfgFilename)
         if os.path.exists(possibleFile):
-            result = json.load(open(possibleFile))
+            result = _load_json(possibleFile)
 
     return result
 
 
-def getURLChain(targetURL):
+def getURLChain(targetURL, timeout=DEFAULT_TIMEOUT):
     """For the given URL, return (ok, chain): the chain of URLs followed through
     any redirects, ending with the final URL. The chain is empty if there were
     no redirects."""
     ok = False
     chain = []
     try:
-        r = requests.head(targetURL, allow_redirects=True)
+        r = requests.head(targetURL, allow_redirects=True, timeout=timeout)
         ok = r.status_code == requests.codes.ok  # pylint: disable=no-member
         if ok and r.history:
             # r.history holds the responses that redirected; the final URL is r.url
@@ -73,10 +130,10 @@ def cleanURL(targetURL):
     return urlunsplit((scheme, netloc, path, query, fragment))
 
 
-def normalizeURL(targetURL):
+def normalizeURL(targetURL, timeout=DEFAULT_TIMEOUT):
     """Return the last URL (of any redirections) of a valid URL"""
     result = None
-    ok, chain = getURLChain(targetURL)
+    ok, chain = getURLChain(targetURL, timeout=timeout)
     if ok:
         if len(chain) > 0:
             result = chain[-1]

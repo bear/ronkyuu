@@ -9,8 +9,6 @@ IndieWeb Webmention Tools
 
 import argparse
 
-import requests
-
 import ronkyuu
 
 if __name__ == "__main__":
@@ -30,7 +28,7 @@ if __name__ == "__main__":
     if vouchDomain is not None:
         print("vouch domain present and will be sent")
 
-    mentions = ronkyuu.findMentions(sourceURL, domains)
+    mentions = ronkyuu.findMentions(sourceURL, exclude_domains=domains)
 
     print(mentions["refs"])
 
@@ -40,9 +38,11 @@ if __name__ == "__main__":
             wmStatus, wmUrl = ronkyuu.discoverEndpoint(href, test_urls=False)
             if wmUrl is not None and wmStatus == 200:
                 print(f"\tfound webmention endpoint {wmUrl} for {href}")
-                status_code = ronkyuu.sendWebmention(sourceURL, href, wmUrl, vouchDomain=vouchDomain)
+                resp = ronkyuu.sendWebmention(sourceURL, href, wmUrl, vouchDomain=vouchDomain)
 
-                if status_code == requests.codes.ok:
+                if resp is None:
+                    print("\twebmention could not be sent")
+                elif resp.ok:
                     print("\twebmention sent successfully")
                 else:
-                    print(f"\twebmention send returned a status code of {status_code}")
+                    print(f"\twebmention send returned a status code of {resp.status_code}")

@@ -18,8 +18,12 @@ Because Ronkyuu uses [BeautifulSoup4](https://pypi.org/project/beautifulsoup4/) 
 ```
 import ronkyuu
 
-ronkyuu.webmention.setParser('lxml')
+ronkyuu.setParser('lxml')
 ```
+
+Network limits
+--------------
+Every function that fetches a URL takes a `timeout` (default 30 seconds) and the ones that read a page take `max_bytes` (default 10 MiB, measured after decompression); a larger response raises `ronkyuu.tools.ResponseTooLarge`, or is reported as a failure by `discoverEndpoint` and `sendWebmention`. Pass `None` to turn either limit off. Applications that accept URLs from strangers should also refuse private and loopback addresses; see `SECURITY.md`.
 
 Contributors
 ============
