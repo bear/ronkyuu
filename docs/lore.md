@@ -27,6 +27,8 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
 | [L007](#l007) | CI, branch protection and PyPI publishing arrangement | Accepted |
 | [L008](#l008) | Audit dependencies with `uv audit`, not `pip-audit` | Accepted |
 | [L009](#l009) | File issues for a phase when the phase starts | Accepted |
+| [L010](#l010) | Known gaps are pinned as strict xfail tests, with guard tests beside them | Accepted |
+| [L011](#l011) | A phase is not done until the gap review and the security review are clean | Accepted |
 
 ---
 
@@ -165,4 +167,33 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
   are filed when that phase starts, and linked back from the tracker and from [1.0-status.md](1.0-status.md).
 - **Consequences:** Until a phase starts, its items are checklist lines, not issues. Anyone wanting to pick one up
   should ask on the tracking issue first.
+- **Links:** [#59](https://github.com/bear/ronkyuu/issues/59).
+
+<a id="l010"></a>
+## L010: Known gaps are pinned as strict xfail tests, with guard tests beside them
+
+- **Status:** Accepted, 2026-12-23
+- **Context:** The review behind 1.0 found gaps by probing a loopback server. A probe that is not kept is lost,
+  and a fix with no test that failed first has no proof it fixed anything.
+- **Decision:** Each known gap gets an offline test in `tests/test_conformance_gaps.py`, stating what the spec
+  requires and marked `xfail(strict=True, raises=...)`. The fix removes the marker in its own PR, and strict mode
+  fails the run if it is forgotten. Next to them sit ordinary passing tests for behaviour a fix must not break.
+  Tests use the real loopback server in `tests/conftest.py` for anything `httmock` cannot do (redirects, repeated
+  headers, content types) and mock `requests.post` to assert whether a POST happens.
+- **Consequences:** The gap tests name the tracking issue until per-gap issues exist ([L009](#l009)). Anyone fixing
+  a gap deletes its marker; a contributor who sees an `XFAIL` should read the reason, not skip it.
+- **Links:** [#61](https://github.com/bear/ronkyuu/issues/61), [#62](https://github.com/bear/ronkyuu/pull/62).
+
+<a id="l011"></a>
+## L011: A phase is not done until the gap review and the security review are clean
+
+- **Status:** Accepted, 2026-12-23
+- **Context:** Reviewing Phase 0 after it merged found real gaps in it: a redirect route around the planned
+  internal-address check, address spellings no test covered, and no guard tests for behaviour that must not
+  change. Finding those at the end of the next phase would have been more expensive.
+- **Decision:** Every phase ends with an exit gate with two parts, a gap review and a security review (what they
+  cover is in [1.0-status.md](1.0-status.md), "Phase exit gate"). A phase is not done, and the next phase does not
+  start, until both are clean. Findings are fixed, recorded as a decision here, or moved to a named later phase.
+- **Consequences:** Each phase carries a little review time. Gate results are recorded in the PR or the tracking
+  issue, so the next maintainer can see what was checked.
 - **Links:** [#59](https://github.com/bear/ronkyuu/issues/59).

@@ -103,4 +103,7 @@ just upgrade # refresh uv.lock
 
 Tests that need live network access are marked `network` and skipped by default; run them with `just test-all`.
 
+Tests marked `xfail(strict=True)` in `tests/test_conformance_gaps.py` pin known gaps against the Webmention spec. They are
+expected to fail today; the pull request that fixes a gap removes its marker. See `docs/1.0-status.md`.
+
 For testing we use [httmock](https://pypi.python.org/pypi/httmock/) to mock the web calls.
