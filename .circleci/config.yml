@@ -7,7 +7,7 @@ version: 2.1
 executors:
   python:
     docker:
-      - image: cimg/python:3.13
+      - image: cimg/python:3.15
     environment:
       UV_PROJECT_ENVIRONMENT: .venv
 
