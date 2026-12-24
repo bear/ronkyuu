@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, is_internal_host, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
 from .validators import URLValidator
 
 # User Aaron posts a blog post on his blog
@@ -206,6 +206,37 @@ def discoverEndpoint(
     return (returnCode, endpointURL)
 
 
+# POST redirects that are followed (the request is sent again to Location); anything else is the answer
+POST_REDIRECTS = (301, 302, 307, 308)
+MAX_POST_REDIRECTS = 5
+
+
+class _InternalEndpoint(Exception):
+    """The endpoint, or a redirect from it, is a loopback, link-local or unspecified address"""
+
+
+# sent to the endpoint's own host only, as requests does when it follows a redirect
+CREDENTIAL_HEADERS = ("authorization", "cookie", "proxy-authorization")
+
+
+def _post(url, payload, headers, timeout, allow_internal, debugOutput):
+    """POST the webmention, following redirects ourselves so that every hop can be checked (decision L012)"""
+    first_host = urlparse(url).hostname
+    for _ in range(MAX_POST_REDIRECTS + 1):
+        host = urlparse(url).hostname
+        if not allow_internal and host and is_internal_host(host):
+            raise _InternalEndpoint(host)
+        if host != first_host:
+            headers = {name: value for name, value in headers.items() if name.lower() not in CREDENTIAL_HEADERS}
+        result = requests.post(url, data=payload, headers=headers, timeout=timeout, allow_redirects=False)
+        debugOutput.append(f"POST {url} -- {result.status_code}")
+        location = result.headers.get("Location") if result.status_code in POST_REDIRECTS else None
+        if not location:
+            return result
+        url = urljoin(url, location)
+    raise requests.exceptions.TooManyRedirects(f"more than {MAX_POST_REDIRECTS} redirects from the endpoint")
+
+
 def sendWebmention(
     sourceURL,
     targetURL,
@@ -216,6 +247,7 @@ def sendWebmention(
     timeout=DEFAULT_TIMEOUT,
     debug=False,
     max_bytes=DEFAULT_MAX_BYTES,
+    allow_internal_endpoints=False,
 ):
     """Send to the :targetURL: a WebMention for the :sourceURL:
 
@@ -232,6 +264,9 @@ def sendWebmention(
     :type timeout: float
     :param max_bytes: largest response body to read; None for no limit
     :type max_bytes: int
+    :param allow_internal_endpoints: send even if the endpoint, or a redirect from it, is a loopback, link-local
+        or unspecified address. By default such an endpoint is refused (spec 4.3 and 4.5) and None is returned.
+    :type allow_internal_endpoints: bool
 
     :rtype: HTTPrequest object if WebMention endpoint was valid
     """
@@ -269,13 +304,10 @@ def sendWebmention(
             payload = {"source": sourceURL, "target": originalURL}
             if vouchDomain is not None:
                 payload["vouch"] = vouchDomain
-            result = requests.post(wUrl, data=payload, headers=headers, timeout=timeout)
-            debugOutput.append(f"POST {wUrl} -- {result.status_code}")
-            if result.status_code == 405 and len(result.history) > 0:
-                redirect = result.history[-1]
-                if redirect.status_code == 301 and "Location" in redirect.headers:
-                    result = requests.post(redirect.headers["Location"], data=payload, headers=headers, timeout=timeout)
-                    debugOutput.append("redirected POST {} -- {}".format(redirect.headers["Location"], result.status_code))
+            result = _post(wUrl, payload, headers, timeout, allow_internal_endpoints, debugOutput)
+    except _InternalEndpoint as error:
+        result = None
+        debugOutput.append(f"refused: {error} is an internal address (pass allow_internal_endpoints=True to send anyway)")
     except (
         requests.exceptions.RequestException,
         requests.exceptions.ConnectionError,

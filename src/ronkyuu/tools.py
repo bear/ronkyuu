@@ -5,10 +5,12 @@
 IndieWeb Webmention Tools
 """
 
+import ipaddress
 import json
 import os
 import re
 import shlex
+import socket
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
@@ -189,6 +191,30 @@ def _rel_value(raw):
     if '"' in raw or "'" in raw:
         raise ValueError("stray quote")
     return raw
+
+
+def is_internal_address(address):
+    """True for a loopback, link-local or unspecified address (decision L012); private ranges are allowed
+
+    :param address: an IPv4 or IPv6 address as a string; IPv4-mapped IPv6 is unwrapped first
+    """
+    ip = ipaddress.ip_address(address)
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_loopback or ip.is_link_local or ip.is_unspecified
+
+
+def is_internal_host(host):
+    """True if any address the system resolver returns for :host: is internal (see is_internal_address)
+
+    The check uses the resolver that the connection will use, so unusual spellings such as 2130706433 or
+    0x7f.1 are judged by the address they really mean. A name that does not resolve is not internal: the
+    connection fails by itself. The answer can change between this check and the connection (DNS rebinding).
+    """
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError):
+        return False
+    return any(is_internal_address(info[4][0]) for info in infos)
 
 
 HTML_TYPES = ("text/html", "application/xhtml+xml")

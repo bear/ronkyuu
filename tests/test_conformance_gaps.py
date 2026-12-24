@@ -68,7 +68,7 @@ def test_relme_is_case_insensitive(server, route):
     assert findRelMe(server + route)["relme"] == ["https://social.example/@bear"]
 
 
-# --- Phase 1: refuse internal endpoints by default (L002) -------------------
+# --- Phase 1: refuse internal endpoints by default (L002, L012) -------------
 # Refuse loopback and link-local endpoints unless allow_internal_endpoints=True.
 # The endpoint is where the webmention is POSTed to; fetching the target page is unaffected.
 
@@ -81,31 +81,26 @@ def send(target, **kwargs):
     return result, post
 
 
-@gap("a discovered loopback endpoint is POSTed to")
 def test_discovered_loopback_endpoint_is_refused(server):
     _, post = send(server + "/to-loopback")
     assert not post.called
 
 
-@gap("a discovered 'localhost' endpoint is POSTed to")
 def test_discovered_localhost_endpoint_is_refused(server):
     _, post = send(server + "/to-localhost")
     assert not post.called
 
 
-@gap("a discovered link-local endpoint is POSTed to")
 def test_discovered_link_local_endpoint_is_refused(server):
     _, post = send(server + "/to-linklocal")
     assert not post.called
 
 
-@gap("an explicitly supplied loopback endpoint is POSTed to")
 def test_supplied_loopback_endpoint_is_refused(server):
     _, post = send(server + "/page", webmention="http://127.0.0.1:9/wm")
     assert not post.called
 
 
-@gap("only 127.0.0.1 and 169.254.169.254 are recognised, and nothing is refused today")
 @pytest.mark.parametrize(
     "endpoint_url",
     [
@@ -120,7 +115,6 @@ def test_other_loopback_and_link_local_spellings_are_refused(server, endpoint_ur
     assert not post.called
 
 
-@gap("a hostname that resolves to loopback is POSTed to")
 def test_hostname_resolving_to_loopback_is_refused(server):
     real = socket.getaddrinfo
 
@@ -132,7 +126,6 @@ def test_hostname_resolving_to_loopback_is_refused(server):
     assert not post.called
 
 
-@gap("the 405 retry POSTs to whatever Location the redirect names")
 def test_retry_after_405_does_not_reach_an_internal_address(server):
     # The endpoint is public; it answers 405 after a 301 pointing at loopback.
     # sendWebmention re-POSTs to that Location, so the check on the endpoint is not enough.
@@ -143,16 +136,128 @@ def test_retry_after_405_does_not_reach_an_internal_address(server):
     assert [call.args[0] for call in post.call_args_list] == ["https://public.example/wm"]
 
 
-@gap("an explicitly supplied link-local endpoint is POSTed to")
 def test_supplied_link_local_endpoint_is_refused(server):
     _, post = send(server + "/page", webmention="http://169.254.169.254/latest/meta-data")
     assert not post.called
 
 
-@gap("allow_internal_endpoints does not exist yet", raises=TypeError)
 def test_opt_in_allows_a_loopback_endpoint(server):
     _, post = send(server + "/to-loopback", allow_internal_endpoints=True)
     assert post.called
+
+
+@pytest.mark.parametrize("endpoint_url", ["http://0.0.0.0/wm", "http://[::]/wm"])
+def test_unspecified_addresses_are_refused(server, endpoint_url):
+    _, post = send(server + "/page", webmention=endpoint_url)
+    assert not post.called
+
+
+@pytest.mark.parametrize("spelling", ["2130706433", "0x7f.1", "127.1"])
+def test_unusual_spellings_are_judged_by_what_the_resolver_returns(server, spelling):
+    """The resolver of the machine decides what a spelling means, so the tests patch it."""
+    real = socket.getaddrinfo
+
+    def fake(host, *args, **kwargs):
+        return real("127.0.0.1" if host == spelling else host, *args, **kwargs)
+
+    with mock.patch("socket.getaddrinfo", fake):
+        _, post = send(server + "/page", webmention=f"http://{spelling}/wm")
+    assert not post.called
+
+
+def test_one_internal_address_among_several_refuses_the_endpoint(server):
+    real = socket.getaddrinfo
+
+    def fake(host, *args, **kwargs):
+        if host == "mixed.example":
+            return real("93.184.216.34", *args, **kwargs) + real("127.0.0.1", *args, **kwargs)
+        return real(host, *args, **kwargs)
+
+    with mock.patch("socket.getaddrinfo", fake):
+        _, post = send(server + "/page", webmention="http://mixed.example/wm")
+    assert not post.called
+
+
+def test_a_name_that_does_not_resolve_is_not_refused(server):
+    _, post = send(server + "/page", webmention="http://does-not-exist.invalid/wm")
+    assert post.called
+
+
+def test_a_refused_endpoint_returns_none_and_says_why(server):
+    with mock.patch("ronkyuu.webmention.requests.post") as post:
+        result, debug = sendWebmention("https://me.example/source", server + "/to-loopback", test_urls=False, debug=True)
+    assert result is None
+    assert not post.called
+    assert any(line.startswith("refused: 127.0.0.1") for line in debug)
+
+
+def test_the_opt_in_skips_every_check(server):
+    for url in ("http://[::1]/wm", "http://169.254.169.254/x"):
+        _, post = send(server + "/page", webmention=url, allow_internal_endpoints=True)
+        assert post.called
+
+
+# --- redirects from the endpoint (L012) ---
+
+
+def _redirect(status, location):
+    return mock.Mock(status_code=status, headers={"Location": location})
+
+
+def send_with_responses(server, responses, **kwargs):
+    with mock.patch("ronkyuu.webmention.requests.post", side_effect=responses) as post:
+        result = sendWebmention(
+            "https://me.example/source", server + "/page", webmention="https://public.example/wm", test_urls=False, **kwargs
+        )
+    return result, post
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+def test_a_redirect_is_followed_with_the_same_body(server, status):
+    ok = mock.Mock(status_code=202, headers={})
+    result, post = send_with_responses(server, [_redirect(status, "/moved"), ok])
+    assert result is ok
+    assert [call.args[0] for call in post.call_args_list] == ["https://public.example/wm", "https://public.example/moved"]
+    assert post.call_args_list[0].kwargs["data"] == post.call_args_list[1].kwargs["data"]
+    assert all(call.kwargs["allow_redirects"] is False for call in post.call_args_list)
+
+
+def test_a_redirect_to_an_internal_address_is_refused_on_every_hop(server):
+    result, post = send_with_responses(
+        server, [_redirect(301, "https://other.example/wm"), _redirect(302, "http://169.254.169.254/latest")]
+    )
+    assert result is None
+    assert [call.args[0] for call in post.call_args_list] == ["https://public.example/wm", "https://other.example/wm"]
+
+
+def test_a_redirect_to_an_internal_address_is_followed_with_the_opt_in(server):
+    ok = mock.Mock(status_code=202, headers={})
+    result, post = send_with_responses(server, [_redirect(307, "http://127.0.0.1:9/wm"), ok], allow_internal_endpoints=True)
+    assert result is ok
+    assert post.call_count == 2
+
+
+def test_credentials_are_not_sent_to_another_host_after_a_redirect(server):
+    ok = mock.Mock(status_code=202, headers={})
+    headers = {"Authorization": "Bearer secret", "Cookie": "a=b", "X-Other": "kept"}
+    _, post = send_with_responses(server, [_redirect(301, "/same-host"), _redirect(301, "https://other.example/wm"), ok], headers=headers)
+    sent = [call.kwargs["headers"] for call in post.call_args_list]
+    assert sent[0] == sent[1] == headers  # same host: everything is sent again
+    assert sent[2] == {"X-Other": "kept"}  # other host: credentials are dropped
+
+
+def test_303_and_other_statuses_are_the_answer(server):
+    see_other = _redirect(303, "/elsewhere")
+    result, post = send_with_responses(server, [see_other])
+    assert result is see_other
+    assert post.call_count == 1
+
+
+def test_redirects_are_limited(server):
+    loop = [_redirect(301, f"/hop{i}") for i in range(10)]
+    result, post = send_with_responses(server, loop)
+    assert result is None
+    assert post.call_count == 6  # the endpoint and 5 redirects
 
 
 def test_private_ranges_are_not_refused_by_default(server):

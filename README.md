@@ -24,7 +24,7 @@ ronkyuu.setParser('lxml')
 
 Network limits
 --------------
-Every function that fetches a URL takes a `timeout` (default 30 seconds) and the ones that read a page take `max_bytes` (default 10 MiB, measured after decompression); a larger response raises `ronkyuu.tools.ResponseTooLarge`, or is reported as a failure by `discoverEndpoint` and `sendWebmention`. Pass `None` to turn either limit off. Applications that accept URLs from strangers should also refuse private and loopback addresses; see `SECURITY.md`.
+Every function that fetches a URL takes a `timeout` (default 30 seconds) and the ones that read a page take `max_bytes` (default 10 MiB, measured after decompression); a larger response raises `ronkyuu.tools.ResponseTooLarge`, or is reported as a failure by `discoverEndpoint` and `sendWebmention`. Pass `None` to turn either limit off. `sendWebmention` refuses to POST to an endpoint, or follow a redirect from it, that is a loopback, link-local or unspecified address (pass `allow_internal_endpoints=True` to allow it, for example for a test server). Applications that accept URLs from strangers should also refuse private and loopback addresses for the pages they fetch; see `SECURITY.md`.
 
 Contributors
 ============

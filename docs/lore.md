@@ -230,6 +230,8 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
   - A server that redirects a POST with `301` or `302` now receives the POST again with the same body, where
     `requests` used to turn it into a GET and the server answered 405. This is a visible change and goes in the
     release notes.
+  - Because redirects are followed by ronkyuu and not by `requests`, `Authorization`, `Cookie` and
+    `Proxy-Authorization` headers are dropped when a redirect leaves the endpoint's host, as `requests` would do.
   - The check is made before the connection, so DNS rebinding between the two cannot be ruled out. Pinning the
     vetted address in a custom adapter is possible and is left for later hardening. The documentation says so
     instead of claiming more than the check gives.
