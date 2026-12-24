@@ -191,6 +191,22 @@ def _rel_value(raw):
     return raw
 
 
+HTML_TYPES = ("text/html", "application/xhtml+xml")
+
+
+def is_html(response):
+    """True if the response may be searched for HTML links: its media type is HTML or XHTML, or it has none
+
+    Spec 3.1.2 only looks in the body "if the content type of the document is HTML". A response that sends no
+    Content-Type header at all is searched, as it was before; one that names another type (text/plain, JSON)
+    is not.
+    """
+    content_type = response.headers.get("content-type")
+    if content_type is None:
+        return True
+    return content_type.split(";")[0].strip().lower() in HTML_TYPES
+
+
 def has_rel(tag, *wanted):
     """True if the element's rel attribute has one of the :wanted: tokens, ignoring case (HTML, RFC 8288)
 

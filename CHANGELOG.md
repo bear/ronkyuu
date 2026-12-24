@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- `discoverEndpoint` only looks for `<link>` and `<a>` endpoints in HTML responses (`text/html`, `application/xhtml+xml`, or no `Content-Type` at all), as spec 3.1.2 requires. A `text/plain` or JSON body that happens to contain `<link rel="webmention">` no longer supplies an endpoint. `Link` headers are still read from any response.
+
 ### Fixed
 - `rel` values are matched case-insensitively, as HTML and RFC 8288 require: `<link rel="WebMention">`, `REL="WebMention"` in a `Link` header, and `rel="ME"` in `findRelMe` are now found. `parse_link_header` returns lower-case rel names.
 - `Link` headers are parsed per RFC 8288. Commas and semicolons inside `<...>` or a quoted string no longer split the header, so an endpoint such as `</wm?a=1,2>` is found.

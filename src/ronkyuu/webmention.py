@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
 from .validators import URLValidator
 
 # User Aaron posts a blog post on his blog
@@ -181,9 +181,12 @@ def discoverEndpoint(
                     raise AttributeError
                 debugOutput.append("found in link headers")
             except (KeyError, AttributeError):
-                endpointURL = findEndpoint(targetRequest.text)
-                if endpointURL:
-                    debugOutput.append("found in body")
+                if is_html(targetRequest):
+                    endpointURL = findEndpoint(targetRequest.text)
+                    if endpointURL:
+                        debugOutput.append("found in body")
+                else:
+                    debugOutput.append(f"body not searched: not HTML ({targetRequest.headers.get('content-type')})")
             if endpointURL is not None:
                 # a relative endpoint is relative to the page it was found on, after redirects
                 endpointURL = urljoin(targetRequest.url or sourceURL, endpointURL)
