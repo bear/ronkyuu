@@ -9,6 +9,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
 
 from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, is_internal_host, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
 from .validators import URLValidator
@@ -206,8 +207,7 @@ def discoverEndpoint(
     return (returnCode, endpointURL)
 
 
-# POST redirects that are followed (the request is sent again to Location); anything else is the answer
-POST_REDIRECTS = (301, 302, 307, 308)
+# redirects from the endpoint that are followed before giving up
 MAX_POST_REDIRECTS = 5
 
 
@@ -215,26 +215,28 @@ class _InternalEndpoint(Exception):
     """The endpoint, or a redirect from it, is a loopback, link-local or unspecified address"""
 
 
-# sent to the endpoint's own host only, as requests does when it follows a redirect
-CREDENTIAL_HEADERS = ("authorization", "cookie", "proxy-authorization")
+class _GuardedAdapter(HTTPAdapter):
+    """Refuses to connect to an internal address (decision L012, L013)
 
+    A Session calls send() for the first request and again for every redirect, so one check here covers every hop
+    while requests follows the redirects itself.
+    """
 
-def _post(url, payload, headers, timeout, allow_internal, debugOutput):
-    """POST the webmention, following redirects ourselves so that every hop can be checked (decision L012)"""
-    first_host = urlparse(url).hostname
-    for _ in range(MAX_POST_REDIRECTS + 1):
-        host = urlparse(url).hostname
-        if not allow_internal and host and is_internal_host(host):
+    def send(self, request, *args, **kwargs):  # pylint: disable=arguments-differ
+        host = urlparse(request.url).hostname
+        if host and is_internal_host(host):
             raise _InternalEndpoint(host)
-        if host != first_host:
-            headers = {name: value for name, value in headers.items() if name.lower() not in CREDENTIAL_HEADERS}
-        result = requests.post(url, data=payload, headers=headers, timeout=timeout, allow_redirects=False)
-        debugOutput.append(f"POST {url} -- {result.status_code}")
-        location = result.headers.get("Location") if result.status_code in POST_REDIRECTS else None
-        if not location:
-            return result
-        url = urljoin(url, location)
-    raise requests.exceptions.TooManyRedirects(f"more than {MAX_POST_REDIRECTS} redirects from the endpoint")
+        return super().send(request, *args, **kwargs)
+
+
+def _session(allow_internal):
+    session = requests.Session()
+    session.max_redirects = MAX_POST_REDIRECTS
+    if not allow_internal:
+        adapter = _GuardedAdapter()
+        session.mount("http://", adapter)
+        session.mount("https://", adapter)
+    return session
 
 
 def sendWebmention(
@@ -304,7 +306,14 @@ def sendWebmention(
             payload = {"source": sourceURL, "target": originalURL}
             if vouchDomain is not None:
                 payload["vouch"] = vouchDomain
-            result = _post(wUrl, payload, headers, timeout, allow_internal_endpoints, debugOutput)
+            with _session(allow_internal_endpoints) as session:
+                result = session.post(wUrl, data=payload, headers=headers, timeout=timeout)
+                debugOutput.append(f"POST {wUrl} -- {result.status_code}")
+                if result.status_code == 405 and len(result.history) > 0:
+                    redirect = result.history[-1]
+                    if redirect.status_code == 301 and "Location" in redirect.headers:
+                        result = session.post(redirect.headers["Location"], data=payload, headers=headers, timeout=timeout)
+                        debugOutput.append("redirected POST {} -- {}".format(redirect.headers["Location"], result.status_code))
     except _InternalEndpoint as error:
         result = None
         debugOutput.append(f"refused: {error} is an internal address (pass allow_internal_endpoints=True to send anyway)")

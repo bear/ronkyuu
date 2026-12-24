@@ -31,7 +31,7 @@ webmention receiver handling a `source` URL submitted by a stranger, should:
 
 - refuse URLs that resolve to private, loopback or link-local addresses
   (server-side request forgery). `sendWebmention()` already refuses to POST to
-  an endpoint, or follow a redirect from it, that resolves to a loopback,
+  an endpoint, or follow a redirect to one, that resolves to a loopback,
   link-local or unspecified address; private ranges such as 10.0.0.0/8 are
   still allowed, and so are all the URLs the other functions fetch,
 - pass a `timeout` where the function accepts one (for example `findMentions()`
