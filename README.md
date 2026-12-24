@@ -28,7 +28,7 @@ Every function that fetches a URL takes a `timeout` (default 30 seconds) and the
 *Note*: Pass `None` to turn either limit off.
 
 `sendWebmention` refuses to POST to an endpoint, or follow a redirect from it, that is a loopback, link-local or unspecified address. 
-*Note*: Pass `allow_internal_endpoints=True` to allow it, if you are POST'ing to a test server).
+*Note*: Pass `allow_internal_endpoints=True` to allow it, if you are POSTing to a test server.
 
 Applications that accept URLs from strangers should also refuse private and loopback addresses for the pages they fetch; see `SECURITY.md`.
 
