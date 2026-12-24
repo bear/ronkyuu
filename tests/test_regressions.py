@@ -63,6 +63,7 @@ def test_malformed_entry_does_not_hide_good_one():
         ('</x>; rel="a", </y>; rel="b"', {"a": "/x", "b": "/y"}),
         ("</wm> ; REL = webmention", {"webmention": "/wm"}),  # parameter names are case-insensitive, spaces allowed
         (r'</wm>; title="say \"hi\", ok"; rel="webmention"', {"webmention": "/wm"}),  # escaped quote
+        ('</wm>; rel="WebMention Other"', {"webmention": "/wm", "other": "/wm"}),  # rel names are case-insensitive
         ("</wm>", {}),
         ("not a link", {}),
         ("<>; rel=webmention", {}),

@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, cleanURL, fetch, getParser, normalizeURL
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, cleanURL, fetch, getParser, has_rel, normalizeURL
 
 # most rel="me" links that will be checked (one HEAD request each) per page
 MAX_RELME_LINKS = 25
@@ -73,10 +73,9 @@ def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAUL
     result = {"status": r.status_code, "headers": r.headers, "history": r.history, "content": r.text, "relme": [], "url": sourceURL}
     if r.status_code == requests.codes.ok:  # pylint: disable=no-member
         dom = BeautifulSoup(r.text, getParser())
-        for link in dom.find_all(["a", "link"], rel="me"):
-            rel = link.get("rel")
+        for link in dom.find_all(["a", "link"]):
             href = link.get("href")
-            if rel is not None and href is not None:
+            if href is not None and has_rel(link, "me"):
                 url = urlparse(href)
                 if url is not None and url.scheme in ("http", "https"):
                     result["relme"].append(cleanURL(href))

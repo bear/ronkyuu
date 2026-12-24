@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
 from .validators import URLValidator
 
 # User Aaron posts a blog post on his blog
@@ -124,8 +124,10 @@ def findEndpoint(html):
     poss_rels = ["webmention", "http://webmention.org", "http://webmention.org/", "https://webmention.org", "https://webmention.org/"]
 
     # find elements with correct rels and a href value
-    all_links = BeautifulSoup(html, getParser()).find_all(rel=poss_rels, href=True)
+    all_links = BeautifulSoup(html, getParser()).find_all(href=True)
     for link in all_links:
+        if not has_rel(link, *poss_rels):
+            continue
         s = link.get("href", None)
         if s is not None:
             return s
