@@ -148,16 +148,20 @@ def test_unusual_spellings_are_judged_by_what_the_resolver_returns(server, spell
 
 
 def test_an_ipv6_zone_id_is_judged_as_urllib3_will_connect(server):
-    """urllib3 decodes %25 to %; a strict resolver rejects the encoded form, so the check must decode it first."""
+    """urllib3 decodes %25 to %; a strict resolver rejects the encoded form, so the check must decode it first.
+
+    Interface names differ between systems (lo0, lo, eth0), so the resolver is replaced: it refuses the encoded
+    host and answers fe80::1 for the decoded one.
+    """
     real = socket.getaddrinfo
 
     def strict(host, *args, **kwargs):
         if "%25" in host:
             raise socket.gaierror(socket.EAI_NONAME, "no such interface")
-        return real(host, *args, **kwargs)
+        return real(host.split("%")[0], *args, **kwargs)
 
     with mock.patch("socket.getaddrinfo", strict):
-        _, transport = send(server + "/page", webmention="http://[fe80::1%25lo0]/wm")
+        _, transport = send(server + "/page", webmention="http://[fe80::1%25eth0]/wm")
     assert not transport.called
 
 
