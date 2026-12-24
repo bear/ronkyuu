@@ -191,11 +191,25 @@ def _rel_value(raw):
     return raw
 
 
+def has_rel(tag, *wanted):
+    """True if the element's rel attribute has one of the :wanted: tokens, ignoring case (HTML, RFC 8288)
+
+    :param tag: a BeautifulSoup element
+    :param wanted: lower-case rel tokens
+    """
+    rel = tag.get("rel")
+    if rel is None:
+        return False
+    tokens = rel.split() if isinstance(rel, str) else rel
+    return any(token.lower() in wanted for token in tokens)
+
+
 def parse_link_header(link):
     """takes the link header as a string and returns a dictionary with rel values as keys and urls as values
 
     Follows RFC 8288: commas and semicolons inside <...> or "..." do not split anything, and when a rel
-    appears more than once the first one wins. An entry that cannot be parsed is skipped.
+    appears more than once the first one wins. Rel names are lower-cased, because they are case-insensitive.
+    An entry that cannot be parsed is skipped.
 
     :param link: link header as a string
     :rtype: dictionary {rel_name: rel_value}
@@ -215,7 +229,7 @@ def parse_link_header(link):
                 name, _, value = param.partition("=")
                 if name.strip().lower() == "rel":
                     for rel_name in _rel_value(value).split():
-                        rel_dict.setdefault(rel_name, target[1:-1])
+                        rel_dict.setdefault(rel_name.lower(), target[1:-1])
                     break  # only the first rel parameter counts
         except ValueError:
             # malformed entry (for example an unbalanced quote): skip it

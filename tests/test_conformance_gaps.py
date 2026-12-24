@@ -45,12 +45,10 @@ def test_link_header_commas_inside_the_url(server):
     assert endpoint(server, "/comma-in-url") == server + "/wm?a=1,2"
 
 
-@gap("rel is matched case-sensitively in HTML")
 def test_rel_is_case_insensitive_in_html(server):
     assert endpoint(server, "/upper-rel-html") == server + "/up"
 
 
-@gap("rel is matched case-sensitively in a Link header")
 def test_rel_is_case_insensitive_in_a_link_header(server):
     assert endpoint(server, "/upper-rel-header") == server + "/hdr"
 
@@ -66,7 +64,6 @@ def test_json_body_is_not_searched_for_an_endpoint(server):
     assert endpoint(server, "/json-body") is None
 
 
-@gap("rel=me is matched case-sensitively")
 @pytest.mark.parametrize("route", ["/relme-upper", "/relme-link-upper", "/relme-token-case"])
 def test_relme_is_case_insensitive(server, route):
     assert findRelMe(server + route)["relme"] == ["https://social.example/@bear"]
