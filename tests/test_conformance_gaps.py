@@ -16,6 +16,7 @@ from unittest import mock
 import pytest
 
 from ronkyuu import discoverEndpoint, findRelMe, sendWebmention
+from ronkyuu.tools import is_html
 
 TRACKER = "gap against the W3C spec, tracked in #59: "
 
@@ -53,13 +54,11 @@ def test_rel_is_case_insensitive_in_a_link_header(server):
     assert endpoint(server, "/upper-rel-header") == server + "/hdr"
 
 
-@gap("non-HTML bodies are scanned for endpoints")
 def test_text_plain_body_is_not_searched_for_an_endpoint(server):
     # spec 3.1.2: look for <link>/<a> only "if the content type of the document is HTML"
     assert endpoint(server, "/text-body") is None
 
 
-@gap("non-HTML bodies are scanned for endpoints")
 def test_json_body_is_not_searched_for_an_endpoint(server):
     assert endpoint(server, "/json-body") is None
 
@@ -183,6 +182,30 @@ def test_first_html_element_wins(server):
 def test_html_content_types_are_still_searched(server, route, expected):
     """Keep every HTML content type working when non-HTML bodies stop being searched."""
     assert endpoint(server, route) == server + expected
+
+
+@pytest.mark.parametrize(
+    ("content_type", "searched"),
+    [
+        ("text/html", True),
+        ("TEXT/HTML; charset=utf-8", True),
+        ("application/xhtml+xml", True),
+        (None, True),  # no Content-Type at all: searched, as before
+        ("text/plain", False),
+        ("application/json", False),
+        ("application/xml", False),
+        ("text/htmlx", False),
+    ],
+)
+def test_is_html(content_type, searched):
+    response = mock.Mock(headers={} if content_type is None else {"content-type": content_type})
+    assert is_html(response) is searched
+
+
+def test_link_header_is_still_used_when_the_body_is_not_html():
+    response = mock.Mock(status_code=200, url="https://x.example/", text="<link rel=webmention href=/body>")
+    response.headers = {"content-type": "application/json", "link": '</hdr>; rel="webmention"'}
+    assert discoverEndpoint("https://x.example/", test_urls=False, request=response)[1] == "https://x.example/hdr"
 
 
 def test_relme_finds_a_multi_token_rel(server):
