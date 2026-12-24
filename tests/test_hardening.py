@@ -220,3 +220,16 @@ def test_find_mentions_and_find_relme_raise_past_the_limit(server):
 
 def test_confirm_relme_is_false_past_the_limit(server):
     assert confirmRelMe(server + "/a", server + "/page", max_redirects=1) is False
+
+
+@pytest.mark.parametrize("bad", [None, -1, 1.5, "3", True])
+def test_max_redirects_must_be_a_non_negative_integer(server, bad):
+    """None is not 'unlimited' (unlike timeout): requests would fail with an obscure TypeError."""
+    with pytest.raises(ValueError, match="max_redirects"):
+        fetch(server + "/page", max_redirects=bad)
+    with pytest.raises(ValueError, match="max_redirects"):
+        discoverEndpoint(server + "/page", test_urls=False, max_redirects=bad)
+    with pytest.raises(ValueError, match="max_redirects"):
+        confirmRelMe(server + "/page", server + "/page", max_redirects=bad)
+    with pytest.raises(ValueError, match="max_redirects"):
+        getURLChain(server + "/page", max_redirects=bad)

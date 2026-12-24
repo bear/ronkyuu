@@ -40,10 +40,21 @@ class ResponseTooLarge(requests.exceptions.RequestException):
     """A response body was larger than the allowed maximum"""
 
 
+def check_max_redirects(max_redirects):
+    """Raise ValueError unless :max_redirects: is an integer, 0 or more
+
+    Unlike timeout and max_bytes there is no None to switch the limit off: an unbounded chain of redirects is
+    never what a caller wants, and requests fails with an obscure TypeError on None.
+    """
+    if isinstance(max_redirects, bool) or not isinstance(max_redirects, int) or max_redirects < 0:
+        raise ValueError(f"max_redirects must be an integer, 0 or more, not {max_redirects!r}")
+    return max_redirects
+
+
 def _limited_session(max_redirects):
     """A requests Session that follows at most :max_redirects: redirects"""
     session = requests.Session()
-    session.max_redirects = max_redirects
+    session.max_redirects = check_max_redirects(max_redirects)
     return session
 
 
