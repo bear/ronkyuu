@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- `confirmRelMe` uses one `requests.Session` for all of its requests (up to two pages and 50 link checks, often on the same few hosts), so connections are reused. `fetch`, `getURLChain` and `normalizeURL` take an optional `session` for this. Nothing else changes for callers.
 - Every request ronkyuu makes (GET, HEAD and the POST of a webmention) now sends `User-Agent: ronkyuu/<version> Webmention (+https://github.com/bear/ronkyuu)`, so receivers can tell webmention traffic apart (spec 3.1.2). It used to be `python-requests/<version>`. A `User-Agent` in the `headers` you pass still wins. A few sites block unknown agents; if one blocks this, pass your own.
 
 ## 0.11.0
