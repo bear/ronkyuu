@@ -19,7 +19,7 @@ Because Ronkyuu uses [BeautifulSoup4](https://pypi.org/project/beautifulsoup4/) 
 ```python
 import ronkyuu
 
-ronkyuu.setParser('lxml')
+ronkyuu.setParser("lxml")
 ```
 
 ## Network limits
