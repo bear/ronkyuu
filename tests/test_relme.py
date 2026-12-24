@@ -141,11 +141,11 @@ def test_confirm_uses_one_session_for_every_request(server):
 def test_confirm_passes_its_session_to_the_page_fetches():
     sessions = []
 
-    def fake_fetch(url, headers=None, timeout=None, max_bytes=None, session=None):
+    def fake_fetch(url, headers=None, timeout=None, max_bytes=None, session=None, **kwargs):
         sessions.append(session)
         return mock.Mock(status_code=200, headers={}, history=[], text="")
 
-    def fake_normalize(url, timeout=None, session=None):
+    def fake_normalize(url, timeout=None, session=None, **kwargs):
         sessions.append(session)
         return url
 
