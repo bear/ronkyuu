@@ -6,6 +6,9 @@ Each test states what the spec requires. While the gap exists the test is an exp
 the fix PR has to delete the marker. Gaps and their phase are listed in docs/1.0-status.md section 4, and the
 plan is in the tracking issue (#59).
 
+No gap is open at the moment, so no test below is an xfail. Add a new one with `gap()` when a review finds the
+next gap.
+
 `raises=AssertionError` means a test only counts as an expected failure if it fails on its assertion. A typo
 or a broken fixture shows up as a real failure instead.
 """
@@ -122,14 +125,39 @@ def test_relme_finds_a_multi_token_rel(server):
 # --- Phase 2: sender polish -------------------------------------------------
 
 
-@gap("the User-Agent does not mention Webmention (spec 3.1.2, MAY)")
 def test_discovery_user_agent_mentions_webmention(server, requests_seen):
     discoverEndpoint(server + "/page", test_urls=False)
     agents = [headers.get("User-Agent", "") for _, headers in requests_seen]
     assert agents and all("Webmention" in agent for agent in agents)
 
 
-@gap("the POST's User-Agent does not mention Webmention (spec 3.1.2, MAY)")
 def test_post_user_agent_mentions_webmention(server):
     _, transport = send(server + "/to-private")
     assert "Webmention" in transport.sent[0].headers["User-Agent"]
+
+
+def test_every_request_has_the_default_user_agent(server, requests_seen):
+    """GET, HEAD and POST all identify as ronkyuu and Webmention (spec 3.1.2)."""
+    from ronkyuu import __version__
+    from ronkyuu.tools import getURLChain
+
+    discoverEndpoint(server + "/page", test_urls=False)
+    getURLChain(server + "/page")
+    _, transport = send(server + "/to-private")
+    agents = [headers.get("User-Agent") for _, headers in requests_seen] + [transport.sent[0].headers["User-Agent"]]
+    assert len(agents) >= 3
+    assert all(agent.startswith(f"ronkyuu/{__version__} Webmention ") for agent in agents)
+
+
+@pytest.mark.parametrize("name", ["User-Agent", "user-agent", "USER-AGENT"])
+def test_a_callers_user_agent_wins(server, requests_seen, name):
+    discoverEndpoint(server + "/page", test_urls=False, headers={name: "mine/1"})
+    assert [{k.lower(): v for k, v in headers.items()}.get("user-agent") for _, headers in requests_seen] == ["mine/1"]
+    _, transport = send(server + "/to-private", headers={name: "mine/1"})
+    assert transport.sent[0].headers["User-Agent"] == "mine/1"  # requests headers are case-insensitive
+
+
+def test_the_callers_headers_are_not_changed(server):
+    headers = {"Accept": "text/html"}
+    discoverEndpoint(server + "/page", test_urls=False, headers=headers)
+    assert headers == {"Accept": "text/html"}
