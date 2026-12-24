@@ -5,11 +5,14 @@
 
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import requests
 from httmock import HTTMock, all_requests
 
 from ronkyuu import confirmRelMe, findRelMe
-from ronkyuu.tools import cleanURL
+from ronkyuu import relme as relme_module
+from ronkyuu.tools import cleanURL, fetch, getURLChain
 
 profile_url = cleanURL("https://bear.im")
 redirect_url = cleanURL("http://code-bear.com")
@@ -108,3 +111,56 @@ class TestRelMeInLinkElement(unittest.TestCase):
             "https://other.example/bear",
             "https://social.example/@bear",
         ]
+
+
+# --- one Session per confirmRelMe call (connection reuse) ---------------------
+
+
+def test_confirm_uses_one_session_for_every_request(server):
+    """Two redirecting links per side are resolved with HEAD; all of it goes through the same Session."""
+
+    seen = []
+    real = requests.Session.request
+
+    def spy(self, *args, **kwargs):
+        seen.append(id(self))
+        return real(self, *args, **kwargs)
+
+    with mock.patch.object(requests.Session, "request", spy):
+        result = confirmRelMe(
+            server + "/page",
+            server + "/dir/new",
+            profileRelMes=[server + "/a", server + "/old"],
+            resourceRelMes=[server + "/short", server + "/b"],
+        )
+    assert result is False
+    assert len(seen) >= 6  # 2 normalizations of the pages and 4 of the links
+    assert len(set(seen)) == 1
+
+
+def test_confirm_passes_its_session_to_the_page_fetches():
+    sessions = []
+
+    def fake_fetch(url, headers=None, timeout=None, max_bytes=None, session=None):
+        sessions.append(session)
+        return mock.Mock(status_code=200, headers={}, history=[], text="")
+
+    def fake_normalize(url, timeout=None, session=None):
+        sessions.append(session)
+        return url
+
+    with mock.patch.object(relme_module, "fetch", fake_fetch), mock.patch.object(relme_module, "normalizeURL", fake_normalize):
+        relme_module.confirmRelMe("https://a.example/", "https://b.example/")
+    assert len(sessions) == 4  # 2 normalizations, 2 page fetches
+    assert all(isinstance(s, requests.Session) for s in sessions)
+    assert len({id(s) for s in sessions}) == 1
+
+
+def test_fetch_and_the_url_helpers_use_a_given_session():
+    session = mock.Mock()
+    session.get.return_value = mock.Mock(status_code=200, headers={}, iter_content=lambda chunk_size: iter([b"x"]))
+    session.head.return_value = mock.Mock(status_code=200, history=[])
+    fetch("https://a.example/", session=session)
+    getURLChain("https://a.example/", session=session)
+    assert session.get.called
+    assert session.head.called

@@ -69,7 +69,12 @@ def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAUL
     :param max_bytes: largest response body to read; None for no limit
     :rtype: dictionary of RelMe references
     """
-    r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
+    return _find_relme(sourceURL, timeout, headers, max_bytes)
+
+
+def _find_relme(sourceURL, timeout, headers, max_bytes, session=None):
+    """findRelMe, optionally reusing the connections of a requests Session"""
+    r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes, session=session)
     result = {"status": r.status_code, "headers": r.headers, "history": r.history, "content": r.text, "relme": [], "url": sourceURL}
     if r.status_code == requests.codes.ok:  # pylint: disable=no-member
         dom = BeautifulSoup(r.text, getParser())
@@ -82,7 +87,7 @@ def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAUL
     return result
 
 
-def _links_to(links, target, targetNormalized, timeout=DEFAULT_TIMEOUT):
+def _links_to(links, target, targetNormalized, timeout=DEFAULT_TIMEOUT, session=None):
     """True if any of :links: is, or redirects to, the normalized :target:
 
     Exact matches are free. Resolving a link costs a request, so at most
@@ -91,7 +96,7 @@ def _links_to(links, target, targetNormalized, timeout=DEFAULT_TIMEOUT):
     """
     if any(url in (target, targetNormalized) for url in links):
         return True
-    return any(normalizeURL(url, timeout=timeout) == targetNormalized for url in links[:MAX_RELME_LINKS])
+    return any(normalizeURL(url, timeout=timeout, session=session) == targetNormalized for url in links[:MAX_RELME_LINKS])
 
 
 def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=None, timeout=DEFAULT_TIMEOUT):
@@ -111,14 +116,18 @@ def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=Non
     :param timeout: timeout in seconds for each web request
     :rtype: True if confirmed
     """
-    profile = normalizeURL(profileURL, timeout=timeout)
-    resource = normalizeURL(resourceURL, timeout=timeout)
-    if profile is None or resource is None:
-        return False
+    # one Session for all the requests of this call: up to 2 pages and 50 links, often on the same few hosts
+    with requests.Session() as session:
+        profile = normalizeURL(profileURL, timeout=timeout, session=session)
+        resource = normalizeURL(resourceURL, timeout=timeout, session=session)
+        if profile is None or resource is None:
+            return False
 
-    if profileRelMes is None:
-        profileRelMes = findRelMe(profileURL, timeout=timeout)["relme"]
-    if resourceRelMes is None:
-        resourceRelMes = findRelMe(resourceURL, timeout=timeout)["relme"]
+        if profileRelMes is None:
+            profileRelMes = _find_relme(profileURL, timeout, None, DEFAULT_MAX_BYTES, session)["relme"]
+        if resourceRelMes is None:
+            resourceRelMes = _find_relme(resourceURL, timeout, None, DEFAULT_MAX_BYTES, session)["relme"]
 
-    return _links_to(profileRelMes, resourceURL, resource, timeout) and _links_to(resourceRelMes, profileURL, profile, timeout)
+        return _links_to(profileRelMes, resourceURL, resource, timeout, session) and _links_to(
+            resourceRelMes, profileURL, profile, timeout, session
+        )

@@ -54,13 +54,15 @@ def with_user_agent(headers):
     return headers
 
 
-def fetch(url, headers=None, timeout=DEFAULT_TIMEOUT, max_bytes=DEFAULT_MAX_BYTES, verify=True):
+def fetch(url, headers=None, timeout=DEFAULT_TIMEOUT, max_bytes=DEFAULT_MAX_BYTES, verify=True, session=None):
     """GET :url: and read at most :max_bytes: of the (decoded) body.
 
     Raises ResponseTooLarge, a requests RequestException, if the body is bigger.
     The returned response has its content loaded, so .text and .content work.
+    Pass a requests Session as :session: to reuse its connections across several calls.
     """
-    r = requests.get(url, headers=with_user_agent(headers), timeout=timeout, verify=verify, stream=True)
+    get = session.get if session is not None else requests.get
+    r = get(url, headers=with_user_agent(headers), timeout=timeout, verify=verify, stream=True)
     try:
         if max_bytes is None:
             r.content  # noqa: B018 - reads and caches the body
@@ -115,14 +117,15 @@ def discoverConfig(cfgFilename=None):
     return result
 
 
-def getURLChain(targetURL, timeout=DEFAULT_TIMEOUT):
+def getURLChain(targetURL, timeout=DEFAULT_TIMEOUT, session=None):
     """For the given URL, return (ok, chain): the chain of URLs followed through
     any redirects, ending with the final URL. The chain is empty if there were
-    no redirects."""
+    no redirects. Pass a requests Session as :session: to reuse its connections."""
+    head = session.head if session is not None else requests.head
     ok = False
     chain = []
     try:
-        r = requests.head(targetURL, headers=with_user_agent(None), allow_redirects=True, timeout=timeout)
+        r = head(targetURL, headers=with_user_agent(None), allow_redirects=True, timeout=timeout)
         ok = r.status_code == requests.codes.ok  # pylint: disable=no-member
         if ok and r.history:
             # r.history holds the responses that redirected; the final URL is r.url
@@ -147,10 +150,10 @@ def cleanURL(targetURL):
     return urlunsplit((scheme, netloc, path, query, fragment))
 
 
-def normalizeURL(targetURL, timeout=DEFAULT_TIMEOUT):
-    """Return the last URL (of any redirections) of a valid URL"""
+def normalizeURL(targetURL, timeout=DEFAULT_TIMEOUT, session=None):
+    """Return the last URL (of any redirections) of a valid URL; see getURLChain for :session:"""
     result = None
-    ok, chain = getURLChain(targetURL, timeout=timeout)
+    ok, chain = getURLChain(targetURL, timeout=timeout, session=session)
     if ok:
         if len(chain) > 0:
             result = chain[-1]
