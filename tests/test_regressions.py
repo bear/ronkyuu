@@ -52,6 +52,26 @@ def test_malformed_entry_does_not_hide_good_one():
     assert parse_link_header('<http://x/wm>; rel="webmention"') == {"webmention": "http://x/wm"}
 
 
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ('</a>; rel="webmention", </b>; rel="webmention"', {"webmention": "/a"}),  # first wins
+        ("</wm?a=1,2>; rel=webmention", {"webmention": "/wm?a=1,2"}),  # comma inside <...>
+        ('</wm>; title="a, b; c"; rel="webmention"', {"webmention": "/wm"}),  # separators inside a quoted string
+        ('</wm>; rel="webmention other"', {"webmention": "/wm", "other": "/wm"}),
+        ('</wm>; rel="other"; rel="webmention"', {"other": "/wm"}),  # only the first rel parameter counts
+        ('</x>; rel="a", </y>; rel="b"', {"a": "/x", "b": "/y"}),
+        ("</wm> ; REL = webmention", {"webmention": "/wm"}),  # parameter names are case-insensitive, spaces allowed
+        (r'</wm>; title="say \"hi\", ok"; rel="webmention"', {"webmention": "/wm"}),  # escaped quote
+        ("</wm>", {}),
+        ("not a link", {}),
+        ("<>; rel=webmention", {}),
+    ],
+)
+def test_parse_link_header_follows_rfc_8288(header, expected):
+    assert parse_link_header(header) == expected
+
+
 # --- redirect chains --------------------------------------------------------
 
 
