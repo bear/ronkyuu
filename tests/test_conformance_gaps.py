@@ -31,18 +31,15 @@ def endpoint(base, name):
 # --- Phase 1: sender discovery ----------------------------------------------
 
 
-@gap("a later Link header replaces the first")
 def test_first_link_header_wins(server):
     # spec 3.1.2: the first HTTP Link header takes precedence
     assert endpoint(server, "/two-link-headers") == server + "/first"
 
 
-@gap("a later value in the same Link header replaces the first")
 def test_first_value_in_one_link_header_wins(server):
     assert endpoint(server, "/one-header-two-values") == server + "/a"
 
 
-@gap("a comma inside <...> splits the Link value")
 def test_link_header_commas_inside_the_url(server):
     # RFC 8288: commas are legal inside the angle brackets
     assert endpoint(server, "/comma-in-url") == server + "/wm?a=1,2"

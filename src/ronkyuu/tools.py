@@ -152,23 +152,73 @@ def quoted_split(text, boundary):
     return list(o)
 
 
+def _split_outside(text, separator):
+    """Split text on a separator that is outside "quoted strings" and <angle brackets> (RFC 8288).
+
+    Raises ValueError if a quote or an angle bracket is left open.
+    """
+    parts, current = [], []
+    quoted = angled = escaped = False
+    for char in text:
+        if quoted:
+            escaped = char == "\\" and not escaped
+            if char == '"' and not escaped:
+                quoted = False
+        elif angled:
+            angled = char != ">"
+        elif char == '"':
+            quoted = True
+        elif char == "<":
+            angled = True
+        elif char == separator:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    if quoted or angled:
+        raise ValueError("unterminated quote or angle bracket")
+    parts.append("".join(current))
+    return parts
+
+
+def _rel_value(raw):
+    """The text of a rel parameter value: a token or a quoted string, else ValueError."""
+    raw = raw.strip()
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        return re.sub(r"\\(.)", r"\1", raw[1:-1])
+    if '"' in raw or "'" in raw:
+        raise ValueError("stray quote")
+    return raw
+
+
 def parse_link_header(link):
     """takes the link header as a string and returns a dictionary with rel values as keys and urls as values
+
+    Follows RFC 8288: commas and semicolons inside <...> or "..." do not split anything, and when a rel
+    appears more than once the first one wins. An entry that cannot be parsed is skipped.
+
     :param link: link header as a string
     :rtype: dictionary {rel_name: rel_value}
     """
     rel_dict = {}
-    for rels in link.split(","):
+    try:
+        entries = _split_outside(link, ",")
+    except ValueError:
+        return rel_dict
+    for entry in entries:
         try:
-            rel_break = quoted_split(rels, ";")
-            rel_url = re.search("<(.+?)>", rel_break[0]).group(1)
-            rel_names = quoted_split(rel_break[1], "=")[-1]
-            if rel_names.startswith('"') and rel_names.endswith('"'):
-                rel_names = rel_names[1:-1]
-            for name in rel_names.split():
-                rel_dict[name] = rel_url
-        except (AttributeError, IndexError, ValueError):
+            target, *params = _split_outside(entry.strip(), ";")
+            target = target.strip()
+            if not (target.startswith("<") and target.endswith(">")) or len(target) < 3:
+                continue
+            for param in params:
+                name, _, value = param.partition("=")
+                if name.strip().lower() == "rel":
+                    for rel_name in _rel_value(value).split():
+                        rel_dict.setdefault(rel_name, target[1:-1])
+                    break  # only the first rel parameter counts
+        except ValueError:
             # malformed entry (for example an unbalanced quote): skip it
-            pass
+            continue
 
     return rel_dict
