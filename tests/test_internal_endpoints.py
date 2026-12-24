@@ -14,6 +14,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from ronkyuu import sendWebmention
+from ronkyuu.tools import is_internal_address
 
 REAL_SEND = HTTPAdapter.send
 
@@ -77,6 +78,37 @@ def resolving(mapping):
     return mock.patch("socket.getaddrinfo", fake)
 
 
+# --- the address rule (L012) ---
+
+
+@pytest.mark.parametrize(
+    ("address", "internal"),
+    [
+        ("127.0.0.1", True),
+        ("127.255.255.254", True),
+        ("::1", True),
+        ("169.254.169.254", True),
+        ("fe80::1", True),
+        ("fe80::1%eth0", True),
+        ("0.0.0.0", True),
+        ("::", True),
+        ("::ffff:127.0.0.1", True),
+        ("::ffff:169.254.169.254", True),
+        ("::ffff:0.0.0.0", True),
+        ("10.0.0.1", False),  # private ranges stay allowed (L002)
+        ("172.16.0.1", False),
+        ("192.168.1.1", False),
+        ("100.64.0.1", False),
+        ("fc00::1", False),
+        ("93.184.216.34", False),
+        ("2606:2800:220:1::1", False),
+        ("::ffff:10.0.0.1", False),
+    ],
+)
+def test_is_internal_address(address, internal):
+    assert is_internal_address(address) is internal
+
+
 # --- discovered and supplied endpoints --------------------------------------
 
 
@@ -112,6 +144,20 @@ def test_unusual_spellings_are_judged_by_what_the_resolver_returns(server, spell
     """The resolver of the machine decides what a spelling means, so the tests patch it."""
     with resolving({spelling: "127.0.0.1"}):
         _, transport = send(server + "/page", webmention=f"http://{spelling}/wm")
+    assert not transport.called
+
+
+def test_an_ipv6_zone_id_is_judged_as_urllib3_will_connect(server):
+    """urllib3 decodes %25 to %; a strict resolver rejects the encoded form, so the check must decode it first."""
+    real = socket.getaddrinfo
+
+    def strict(host, *args, **kwargs):
+        if "%25" in host:
+            raise socket.gaierror(socket.EAI_NONAME, "no such interface")
+        return real(host, *args, **kwargs)
+
+    with mock.patch("socket.getaddrinfo", strict):
+        _, transport = send(server + "/page", webmention="http://[fe80::1%25lo0]/wm")
     assert not transport.called
 
 
