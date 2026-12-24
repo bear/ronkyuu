@@ -162,6 +162,11 @@ def discoverEndpoint(
     :type max_bytes: int
     :param request: optional Requests request object to avoid another GET
     :rtype: tuple (status_code, URL, [debug])
+
+    Nothing is cached: every call fetches the page. Spec section 5.3 says senders should respect cache headers
+    (Cache-Control, Expires) when discovering an endpoint, so a caller that sends many mentions to one target
+    should keep the endpoint for as long as those headers allow. The response headers are not returned; fetch the
+    page yourself, read them, and pass the response as :request:.
     """
     if headers is None:
         headers = {}

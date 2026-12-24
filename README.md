@@ -72,6 +72,8 @@ Search the given `html` content for all `<link />` elements and return any disco
 
 Discover any WebMention endpoint for a given `sourceURL`.
 
+ronkyuu does not cache anything: every call to `discoverEndpoint`, and every `sendWebmention` without a `webmention` argument, fetches the page again. The Webmention spec (section 5.3) says senders should respect cache headers (`Cache-Control`, `Expires`) when they look for an endpoint, so if you send many mentions to the same target, keep the endpoint yourself for as long as those headers allow and pass it as `webmention`. If you fetch the page yourself, hand the response to `discoverEndpoint(..., request=response)` to avoid a second GET. `discoverEndpoint` returns only the status and the endpoint, not the response headers, so you need your own response to read them.
+
 ### sendWebmention(sourceURL, targetURL, webmention)
 
 Send to the `targetURL` a WebMention for the `sourceURL`.
