@@ -210,6 +210,8 @@ def is_internal_host(host):
     0x7f.1 are judged by the address they really mean. A name that does not resolve is not internal: the
     connection fails by itself. The answer can change between this check and the connection (DNS rebinding).
     """
+    # an IPv6 zone id arrives percent-encoded in a URL (fe80::1%25eth0); urllib3 connects to fe80::1%eth0
+    host = host.replace("%25", "%", 1)
     try:
         infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError):

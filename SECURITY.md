@@ -44,7 +44,9 @@ Those are the application's responsibility. The endpoint check in
 system resolver returns just before connecting, so a DNS answer that changes
 between the check and the connection (DNS rebinding) is not caught, and when
 `HTTP_PROXY` or `HTTPS_PROXY` is set the proxy resolves the name and connects,
-so the check says nothing about where the request goes. Pass
+so the check says nothing about where the request goes. The address lookup is not
+covered by `timeout`, and IPv6 forms that embed an IPv4 address other than
+IPv4-mapped ones (6to4, NAT64) are not unwrapped. Pass
 `allow_internal_endpoints=True` to turn the check off, for example to send to a
 test server on your own machine.
 Vulnerabilities in ronkyuu's own parsing and URL handling are in scope.
