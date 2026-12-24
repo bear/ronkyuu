@@ -29,6 +29,7 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
 | [L009](#l009) | File issues for a phase when the phase starts | Accepted |
 | [L010](#l010) | Known gaps are pinned as strict xfail tests, with guard tests beside them | Accepted |
 | [L011](#l011) | A phase is not done until the gap review and the security review are clean | Accepted |
+| [L012](#l012) | How internal endpoint addresses are recognised and refused | Accepted |
 
 ---
 
@@ -197,3 +198,44 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
 - **Consequences:** Each phase carries a little review time. Gate results are recorded in the PR or the tracking
   issue, so the next maintainer can see what was checked.
 - **Links:** [#59](https://github.com/bear/ronkyuu/issues/59).
+
+<a id="l012"></a>
+## L012: How internal endpoint addresses are recognised and refused
+
+- **Status:** Accepted, 2026-12-23. Settles the open points of [L002](#l002), which decided *that* loopback and
+  link-local endpoints are refused; this entry decides *how*.
+- **Context:** The resolver on the machine that sends the webmention accepts spellings the `ipaddress` module
+  rejects (`2130706433`, `0x7f.1` and `127.1` all resolve to `127.0.0.1`; `0177.0.0.1` is read as decimal), and
+  `requests` connects through that same resolver. A hand-written parser of the hostname would disagree with the
+  connector somewhere, and that gap is how such checks get bypassed. `requests` has no SSRF or CIDR facility of its
+  own. `ipaddress.is_private` includes loopback, link-local and other ranges and has changed between Python
+  releases, so it cannot express "refuse loopback and link-local, allow RFC 1918".
+- **Decision:**
+  1. Resolve the endpoint's host with `socket.getaddrinfo` and parse every address it returns with `ipaddress`.
+     The endpoint is refused if **any** returned address is internal, so a name with one public and one internal
+     address is refused.
+  2. Unwrap IPv4-mapped IPv6 addresses (`addr.ipv4_mapped or addr`) before testing.
+  3. An address is internal if it `is_loopback`, `is_link_local` or `is_unspecified` (`0.0.0.0` and `::` reach the
+     local host on some systems). Private ranges (RFC 1918, `100.64.0.0/10`, `fc00::/7`) stay allowed, as in L002.
+     The check uses these properties, or an explicit list of `ip_network` blocks, never `is_private` or `is_global`.
+  4. A name that does not resolve is **not** refused: the POST fails with a connection error on its own.
+  5. The POST is sent with `allow_redirects=False`. `301`, `302`, `307` and `308` responses are followed by
+     re-POSTing the same body to `Location`, at most 5 hops, and the check runs on every hop. This replaces the
+     existing retry after a 405, which re-POSTed to whatever `Location` said. Any other response is returned as is.
+  6. When an endpoint is refused, `sendWebmention` returns `None` and adds a line to the debug output. Raising an
+     exception is cleaner but belongs to the exception hierarchy of Phase 3.
+  7. `allow_internal_endpoints=False` is a parameter of `sendWebmention` only, since `discoverEndpoint` never
+     POSTs. When it is true, no address check runs.
+- **Consequences:**
+  - A server that redirects a POST with `301` or `302` now receives the POST again with the same body, where
+    `requests` used to turn it into a GET and the server answered 405. This is a visible change and goes in the
+    release notes.
+  - The check is made before the connection, so DNS rebinding between the two cannot be ruled out. Pinning the
+    vetted address in a custom adapter is possible and is left for later hardening. The documentation says so
+    instead of claiming more than the check gives.
+  - If `HTTP_PROXY` or `HTTPS_PROXY` is set, the proxy resolves the name and connects, so a local check says
+    nothing about where the request goes. Behind a proxy the proxy is the control, and the documentation says so.
+  - The tests for the other spellings (`2130706433`, `0x7f.1`) depend on the machine's resolver, so they patch
+    `getaddrinfo` instead of trusting it.
+- **Links:** [#69](https://github.com/bear/ronkyuu/issues/69), [#70](https://github.com/bear/ronkyuu/issues/70),
+  [L002](#l002).
