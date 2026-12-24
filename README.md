@@ -30,7 +30,7 @@ Every function that fetches a URL takes a `timeout` (default 30 seconds) and the
 `sendWebmention` refuses to POST to an endpoint, or follow a redirect from it, that is a loopback, link-local or unspecified address. 
 *Note*: Pass `allow_internal_endpoints=True` to allow it, if you are POSTing to a test server.
 
-At most 20 redirects are followed for each page fetched (pass `max_redirects` to change it; `0` follows none), and the POST of a webmention follows at most 5.
+At most 20 redirects are followed for each page fetched (pass `max_redirects` to change it: an integer, `0` follows none; unlike `timeout` it cannot be `None`), and the POST of a webmention follows at most 5.
 
 Requests identify themselves as `ronkyuu/<version> Webmention (+https://github.com/bear/ronkyuu)`. Pass your own `User-Agent` in `headers` to change it.
 

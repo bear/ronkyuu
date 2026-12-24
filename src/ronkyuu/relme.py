@@ -10,7 +10,17 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, DEFAULT_TIMEOUT, cleanURL, fetch, getParser, has_rel, normalizeURL
+from .tools import (
+    DEFAULT_MAX_BYTES,
+    DEFAULT_MAX_REDIRECTS,
+    DEFAULT_TIMEOUT,
+    check_max_redirects,
+    cleanURL,
+    fetch,
+    getParser,
+    has_rel,
+    normalizeURL,
+)
 
 # most rel="me" links that will be checked (one HEAD request each) per page
 MAX_RELME_LINKS = 25
@@ -122,7 +132,7 @@ def confirmRelMe(
     """
     # one Session for all the requests of this call: up to 2 pages and 50 links, often on the same few hosts
     with requests.Session() as session:
-        session.max_redirects = max_redirects
+        session.max_redirects = check_max_redirects(max_redirects)
         profile = normalizeURL(profileURL, timeout=timeout, session=session)
         resource = normalizeURL(resourceURL, timeout=timeout, session=session)
         if profile is None or resource is None:
