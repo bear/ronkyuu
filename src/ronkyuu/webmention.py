@@ -11,7 +11,18 @@ import requests
 from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, is_internal_host, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
+from .tools import (  # noqa: F401 - setParser is re-exported
+    DEFAULT_MAX_BYTES,
+    DEFAULT_TIMEOUT,
+    fetch,
+    getParser,
+    has_rel,
+    is_html,
+    is_internal_host,
+    parse_link_header,
+    setParser,
+    with_user_agent,
+)
 from .validators import URLValidator
 
 # User Aaron posts a blog post on his blog
@@ -306,13 +317,14 @@ def sendWebmention(
             payload = {"source": sourceURL, "target": originalURL}
             if vouchDomain is not None:
                 payload["vouch"] = vouchDomain
+            post_headers = with_user_agent(headers)
             with _session(allow_internal_endpoints) as session:
-                result = session.post(wUrl, data=payload, headers=headers, timeout=timeout)
+                result = session.post(wUrl, data=payload, headers=post_headers, timeout=timeout)
                 debugOutput.append(f"POST {wUrl} -- {result.status_code}")
                 if result.status_code == 405 and len(result.history) > 0:
                     redirect = result.history[-1]
                     if redirect.status_code == 301 and "Location" in redirect.headers:
-                        result = session.post(redirect.headers["Location"], data=payload, headers=headers, timeout=timeout)
+                        result = session.post(redirect.headers["Location"], data=payload, headers=post_headers, timeout=timeout)
                         debugOutput.append("redirected POST {} -- {}".format(redirect.headers["Location"], result.status_code))
     except _InternalEndpoint as error:
         result = None

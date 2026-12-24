@@ -39,13 +39,28 @@ class ResponseTooLarge(requests.exceptions.RequestException):
     """A response body was larger than the allowed maximum"""
 
 
+def default_user_agent():
+    """The User-Agent ronkyuu sends unless the caller gives one; it names Webmention (spec 3.1.2, MAY)"""
+    from . import __url__, __version__  # imported late: the package imports this module first
+
+    return f"ronkyuu/{__version__} Webmention (+{__url__})"
+
+
+def with_user_agent(headers):
+    """A copy of :headers: with the default User-Agent added, unless the caller set one (in any case)"""
+    headers = dict(headers or {})
+    if not any(name.lower() == "user-agent" for name in headers):
+        headers["User-Agent"] = default_user_agent()
+    return headers
+
+
 def fetch(url, headers=None, timeout=DEFAULT_TIMEOUT, max_bytes=DEFAULT_MAX_BYTES, verify=True):
     """GET :url: and read at most :max_bytes: of the (decoded) body.
 
     Raises ResponseTooLarge, a requests RequestException, if the body is bigger.
     The returned response has its content loaded, so .text and .content work.
     """
-    r = requests.get(url, headers=headers, timeout=timeout, verify=verify, stream=True)
+    r = requests.get(url, headers=with_user_agent(headers), timeout=timeout, verify=verify, stream=True)
     try:
         if max_bytes is None:
             r.content  # noqa: B018 - reads and caches the body
@@ -107,7 +122,7 @@ def getURLChain(targetURL, timeout=DEFAULT_TIMEOUT):
     ok = False
     chain = []
     try:
-        r = requests.head(targetURL, allow_redirects=True, timeout=timeout)
+        r = requests.head(targetURL, headers=with_user_agent(None), allow_redirects=True, timeout=timeout)
         ok = r.status_code == requests.codes.ok  # pylint: disable=no-member
         if ok and r.history:
             # r.history holds the responses that redirected; the final URL is r.url
