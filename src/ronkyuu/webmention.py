@@ -13,6 +13,7 @@ from requests.adapters import HTTPAdapter
 
 from .tools import (  # noqa: F401 - setParser is re-exported
     DEFAULT_MAX_BYTES,
+    DEFAULT_MAX_REDIRECTS,
     DEFAULT_TIMEOUT,
     fetch,
     getParser,
@@ -48,6 +49,7 @@ def findMentions(
     headers=None,
     timeout=DEFAULT_TIMEOUT,
     max_bytes=DEFAULT_MAX_BYTES,
+    max_redirects=DEFAULT_MAX_REDIRECTS,
 ):
     """Find all <a /> elements in the given html for a post. Only scan html element matching all criteria in look_in.
 
@@ -68,6 +70,8 @@ def findMentions(
     :type timeout: float
     :param max_bytes: largest response body to read; None for no limit
     :type max_bytes: int
+    :param max_redirects: most redirects to follow when fetching a page (default 20)
+    :type max_redirects: int
     :rtype: dictionary of Mentions
     """
     __doc__ = None  # pylint: disable=redefined-builtin
@@ -85,7 +89,7 @@ def findMentions(
             "headers": None,
         }
     else:
-        r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
+        r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes, max_redirects=max_redirects)
         result = {"status": r.status_code, "headers": r.headers}
         # Check for character encodings and use 'correct' data
         if "charset" in r.headers.get("content-type", ""):
@@ -148,7 +152,14 @@ def findEndpoint(html):
 
 
 def discoverEndpoint(
-    sourceURL, test_urls=True, headers=None, timeout=DEFAULT_TIMEOUT, request=None, debug=False, max_bytes=DEFAULT_MAX_BYTES
+    sourceURL,
+    test_urls=True,
+    headers=None,
+    timeout=DEFAULT_TIMEOUT,
+    request=None,
+    debug=False,
+    max_bytes=DEFAULT_MAX_BYTES,
+    max_redirects=DEFAULT_MAX_REDIRECTS,
 ):
     """Discover any WebMention endpoint for a given URL.
 
@@ -160,6 +171,8 @@ def discoverEndpoint(
     :type timeout: float
     :param max_bytes: largest response body to read; None for no limit
     :type max_bytes: int
+    :param max_redirects: most redirects to follow when fetching a page (default 20)
+    :type max_redirects: int
     :param request: optional Requests request object to avoid another GET
     :rtype: tuple (status_code, URL, [debug])
 
@@ -180,7 +193,7 @@ def discoverEndpoint(
         if request is not None:
             targetRequest = request
         else:
-            targetRequest = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
+            targetRequest = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes, max_redirects=max_redirects)
         returnCode = targetRequest.status_code
         debugOutput.append(f"{returnCode} {sourceURL}")
         if returnCode == requests.codes.ok:  # pylint: disable=no-member
@@ -266,6 +279,7 @@ def sendWebmention(
     debug=False,
     max_bytes=DEFAULT_MAX_BYTES,
     allow_internal_endpoints=False,
+    max_redirects=DEFAULT_MAX_REDIRECTS,
 ):
     """Send to the :targetURL: a WebMention for the :sourceURL:
 
@@ -282,6 +296,8 @@ def sendWebmention(
     :type timeout: float
     :param max_bytes: largest response body to read; None for no limit
     :type max_bytes: int
+    :param max_redirects: most redirects to follow when fetching a page (default 20); the POST of the webmention itself follows at most 5
+    :type max_redirects: int
     :param allow_internal_endpoints: send even if the endpoint, or a redirect from it, is a loopback, link-local
         or unspecified address. By default such an endpoint is refused (spec 4.3 and 4.5) and None is returned.
     :type allow_internal_endpoints: bool
@@ -299,7 +315,7 @@ def sendWebmention(
     originalURL = targetURL
     result = None
     try:
-        targetRequest = fetch(targetURL, headers=headers, timeout=timeout, max_bytes=max_bytes)
+        targetRequest = fetch(targetURL, headers=headers, timeout=timeout, max_bytes=max_bytes, max_redirects=max_redirects)
 
         if targetRequest.status_code == requests.codes.ok:  # pylint: disable=no-member
             if targetRequest.history and targetRequest.url:

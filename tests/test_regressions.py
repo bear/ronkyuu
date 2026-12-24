@@ -32,7 +32,7 @@ def _down(url, request):  # pylint: disable=unused-argument
 def test_discover_endpoint_verifies_tls():
     fake = mock.Mock(status_code=404, headers={}, text="", url="https://example.com/post", history=[])
     fake.iter_content.return_value = iter([])
-    with mock.patch("ronkyuu.tools.requests.get", return_value=fake) as get:
+    with mock.patch("ronkyuu.tools.requests.Session.get", return_value=fake) as get:
         discoverEndpoint("https://example.com/post")
     assert get.call_args.kwargs["verify"] is True
 

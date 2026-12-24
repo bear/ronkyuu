@@ -18,6 +18,7 @@ import requests
 # Network defaults. Pass timeout=None / max_bytes=None to a function to disable.
 DEFAULT_TIMEOUT = 30  # seconds
 DEFAULT_MAX_BYTES = 10 * 1024 * 1024  # largest response body that will be read
+DEFAULT_MAX_REDIRECTS = 20  # most redirects followed per request; spec 4.2 suggests about 20
 
 _html_parser = "html5lib"  # 'html.parser', 'lxml', 'lxml-xml'
 
@@ -39,6 +40,13 @@ class ResponseTooLarge(requests.exceptions.RequestException):
     """A response body was larger than the allowed maximum"""
 
 
+def _limited_session(max_redirects):
+    """A requests Session that follows at most :max_redirects: redirects"""
+    session = requests.Session()
+    session.max_redirects = max_redirects
+    return session
+
+
 def default_user_agent():
     """The User-Agent ronkyuu sends unless the caller gives one; it names Webmention (spec 3.1.2, MAY)"""
     from . import __url__, __version__  # imported late: the package imports this module first
@@ -54,15 +62,21 @@ def with_user_agent(headers):
     return headers
 
 
-def fetch(url, headers=None, timeout=DEFAULT_TIMEOUT, max_bytes=DEFAULT_MAX_BYTES, verify=True, session=None):
+def fetch(
+    url, headers=None, timeout=DEFAULT_TIMEOUT, max_bytes=DEFAULT_MAX_BYTES, verify=True, session=None, max_redirects=DEFAULT_MAX_REDIRECTS
+):
     """GET :url: and read at most :max_bytes: of the (decoded) body.
 
     Raises ResponseTooLarge, a requests RequestException, if the body is bigger.
     The returned response has its content loaded, so .text and .content work.
-    Pass a requests Session as :session: to reuse its connections across several calls.
+    Pass a requests Session as :session: to reuse its connections across several calls; its own
+    max_redirects then applies. Otherwise a Session limited to :max_redirects: redirects is used for this call,
+    and exceeding it raises requests.exceptions.TooManyRedirects.
     """
-    get = session.get if session is not None else requests.get
-    r = get(url, headers=with_user_agent(headers), timeout=timeout, verify=verify, stream=True)
+    if session is None:
+        with _limited_session(max_redirects) as own:
+            return fetch(url, headers, timeout, max_bytes, verify, own)
+    r = session.get(url, headers=with_user_agent(headers), timeout=timeout, verify=verify, stream=True)
     try:
         if max_bytes is None:
             r.content  # noqa: B018 - reads and caches the body
@@ -117,11 +131,15 @@ def discoverConfig(cfgFilename=None):
     return result
 
 
-def getURLChain(targetURL, timeout=DEFAULT_TIMEOUT, session=None):
+def getURLChain(targetURL, timeout=DEFAULT_TIMEOUT, session=None, max_redirects=DEFAULT_MAX_REDIRECTS):
     """For the given URL, return (ok, chain): the chain of URLs followed through
     any redirects, ending with the final URL. The chain is empty if there were
-    no redirects. Pass a requests Session as :session: to reuse its connections."""
-    head = session.head if session is not None else requests.head
+    no redirects. Pass a requests Session as :session: to reuse its connections (its own max_redirects then
+    applies); otherwise at most :max_redirects: redirects are followed. Too many means not ok."""
+    if session is None:
+        with _limited_session(max_redirects) as own:
+            return getURLChain(targetURL, timeout, own)
+    head = session.head
     ok = False
     chain = []
     try:
@@ -150,10 +168,10 @@ def cleanURL(targetURL):
     return urlunsplit((scheme, netloc, path, query, fragment))
 
 
-def normalizeURL(targetURL, timeout=DEFAULT_TIMEOUT, session=None):
+def normalizeURL(targetURL, timeout=DEFAULT_TIMEOUT, session=None, max_redirects=DEFAULT_MAX_REDIRECTS):
     """Return the last URL (of any redirections) of a valid URL; see getURLChain for :session:"""
     result = None
-    ok, chain = getURLChain(targetURL, timeout=timeout, session=session)
+    ok, chain = getURLChain(targetURL, timeout=timeout, session=session, max_redirects=max_redirects)
     if ok:
         if len(chain) > 0:
             result = chain[-1]

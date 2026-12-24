@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, cleanURL, fetch, getParser, has_rel, normalizeURL
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS, DEFAULT_TIMEOUT, cleanURL, fetch, getParser, has_rel, normalizeURL
 
 # most rel="me" links that will be checked (one HEAD request each) per page
 MAX_RELME_LINKS = 25
@@ -56,7 +56,7 @@ MAX_RELME_LINKS = 25
 #
 
 
-def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAULT_MAX_BYTES):
+def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAULT_MAX_BYTES, max_redirects=DEFAULT_MAX_REDIRECTS):
     """Find all <a /> and <link /> elements in the given html for a post.
 
     If any have an href attribute and rel="me" then include
@@ -67,14 +67,15 @@ def findRelMe(sourceURL, timeout=DEFAULT_TIMEOUT, headers=None, max_bytes=DEFAUL
     :param timeout: timeout in seconds for the web request
     :param headers: optional headers to send
     :param max_bytes: largest response body to read; None for no limit
+    :param max_redirects: most redirects to follow (default 20)
     :rtype: dictionary of RelMe references
     """
-    return _find_relme(sourceURL, timeout, headers, max_bytes)
+    return _find_relme(sourceURL, timeout, headers, max_bytes, max_redirects=max_redirects)
 
 
-def _find_relme(sourceURL, timeout, headers, max_bytes, session=None):
+def _find_relme(sourceURL, timeout, headers, max_bytes, session=None, max_redirects=DEFAULT_MAX_REDIRECTS):
     """findRelMe, optionally reusing the connections of a requests Session"""
-    r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes, session=session)
+    r = fetch(sourceURL, headers=headers, timeout=timeout, max_bytes=max_bytes, session=session, max_redirects=max_redirects)
     result = {"status": r.status_code, "headers": r.headers, "history": r.history, "content": r.text, "relme": [], "url": sourceURL}
     if r.status_code == requests.codes.ok:  # pylint: disable=no-member
         dom = BeautifulSoup(r.text, getParser())
@@ -99,7 +100,9 @@ def _links_to(links, target, targetNormalized, timeout=DEFAULT_TIMEOUT, session=
     return any(normalizeURL(url, timeout=timeout, session=session) == targetNormalized for url in links[:MAX_RELME_LINKS])
 
 
-def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=None, timeout=DEFAULT_TIMEOUT):
+def confirmRelMe(
+    profileURL, resourceURL, profileRelMes=None, resourceRelMes=None, timeout=DEFAULT_TIMEOUT, max_redirects=DEFAULT_MAX_REDIRECTS
+):
     """Determine if a given :resourceURL: is authoritative for the :profileURL:
 
     Both directions must hold: the profile must list the resource as a
@@ -114,10 +117,12 @@ def confirmRelMe(profileURL, resourceURL, profileRelMes=None, resourceRelMes=Non
     :param profileRelMes: optional list of rel="me" links within the profile URL
     :param resourceRelMes: optional list of rel="me" links found within resource URL
     :param timeout: timeout in seconds for each web request
+    :param max_redirects: most redirects to follow for each request (default 20)
     :rtype: True if confirmed
     """
     # one Session for all the requests of this call: up to 2 pages and 50 links, often on the same few hosts
     with requests.Session() as session:
+        session.max_redirects = max_redirects
         profile = normalizeURL(profileURL, timeout=timeout, session=session)
         resource = normalizeURL(resourceURL, timeout=timeout, session=session)
         if profile is None or resource is None:
