@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
 
 ### Changed
 - Fetching follows at most 20 redirects by default (spec 4.2 suggests about 20), where `requests` allowed 30, and the limit is configurable: `findMentions`, `discoverEndpoint`, `sendWebmention`, `findRelMe` and `confirmRelMe` take `max_redirects`, and so do `fetch`, `getURLChain` and `normalizeURL`. Going over it is reported like any failed request (`discoverEndpoint`, `sendWebmention`, `getURLChain`, `confirmRelMe`) or raises `requests.exceptions.TooManyRedirects` (`findMentions`, `findRelMe`, `fetch`). Use `0` to follow none; anything but an integer of 0 or more raises `ValueError` (there is no `None`, unlike `timeout`). The POST of a webmention follows at most 5.
