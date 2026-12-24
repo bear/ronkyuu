@@ -10,13 +10,14 @@ plan is in the tracking issue (#59).
 or a broken fixture shows up as a real failure instead.
 """
 
-import socket
 from unittest import mock
 
 import pytest
 
-from ronkyuu import discoverEndpoint, findRelMe, sendWebmention
+from ronkyuu import discoverEndpoint, findRelMe
 from ronkyuu.tools import is_html
+
+from .test_internal_endpoints import send
 
 TRACKER = "gap against the W3C spec, tracked in #59: "
 
@@ -66,100 +67,6 @@ def test_json_body_is_not_searched_for_an_endpoint(server):
 @pytest.mark.parametrize("route", ["/relme-upper", "/relme-link-upper", "/relme-token-case"])
 def test_relme_is_case_insensitive(server, route):
     assert findRelMe(server + route)["relme"] == ["https://social.example/@bear"]
-
-
-# --- Phase 1: refuse internal endpoints by default (L002) -------------------
-# Refuse loopback and link-local endpoints unless allow_internal_endpoints=True.
-# The endpoint is where the webmention is POSTed to; fetching the target page is unaffected.
-
-
-def send(target, **kwargs):
-    """sendWebmention with the POST replaced by a mock; returns (result, the mock)."""
-    with mock.patch("ronkyuu.webmention.requests.post") as post:
-        post.return_value = mock.Mock(status_code=202, history=[])
-        result = sendWebmention("https://me.example/source", target, test_urls=False, **kwargs)
-    return result, post
-
-
-@gap("a discovered loopback endpoint is POSTed to")
-def test_discovered_loopback_endpoint_is_refused(server):
-    _, post = send(server + "/to-loopback")
-    assert not post.called
-
-
-@gap("a discovered 'localhost' endpoint is POSTed to")
-def test_discovered_localhost_endpoint_is_refused(server):
-    _, post = send(server + "/to-localhost")
-    assert not post.called
-
-
-@gap("a discovered link-local endpoint is POSTed to")
-def test_discovered_link_local_endpoint_is_refused(server):
-    _, post = send(server + "/to-linklocal")
-    assert not post.called
-
-
-@gap("an explicitly supplied loopback endpoint is POSTed to")
-def test_supplied_loopback_endpoint_is_refused(server):
-    _, post = send(server + "/page", webmention="http://127.0.0.1:9/wm")
-    assert not post.called
-
-
-@gap("only 127.0.0.1 and 169.254.169.254 are recognised, and nothing is refused today")
-@pytest.mark.parametrize(
-    "endpoint_url",
-    [
-        "http://127.0.0.2/wm",  # all of 127.0.0.0/8 is loopback (spec 4.3)
-        "http://[::1]/wm",
-        "http://[fe80::1]/wm",
-        "http://[::ffff:127.0.0.1]/wm",  # IPv4-mapped loopback
-    ],
-)
-def test_other_loopback_and_link_local_spellings_are_refused(server, endpoint_url):
-    _, post = send(server + "/page", webmention=endpoint_url)
-    assert not post.called
-
-
-@gap("a hostname that resolves to loopback is POSTed to")
-def test_hostname_resolving_to_loopback_is_refused(server):
-    real = socket.getaddrinfo
-
-    def fake(host, *args, **kwargs):
-        return real("127.0.0.1" if host == "internal.example" else host, *args, **kwargs)
-
-    with mock.patch("socket.getaddrinfo", fake):
-        _, post = send(server + "/page", webmention="http://internal.example/wm")
-    assert not post.called
-
-
-@gap("the 405 retry POSTs to whatever Location the redirect names")
-def test_retry_after_405_does_not_reach_an_internal_address(server):
-    # The endpoint is public; it answers 405 after a 301 pointing at loopback.
-    # sendWebmention re-POSTs to that Location, so the check on the endpoint is not enough.
-    redirect = mock.Mock(status_code=301, headers={"Location": "http://127.0.0.1:9/wm"})
-    with mock.patch("ronkyuu.webmention.requests.post") as post:
-        post.return_value = mock.Mock(status_code=405, history=[redirect])
-        sendWebmention("https://me.example/source", server + "/page", webmention="https://public.example/wm", test_urls=False)
-    assert [call.args[0] for call in post.call_args_list] == ["https://public.example/wm"]
-
-
-@gap("an explicitly supplied link-local endpoint is POSTed to")
-def test_supplied_link_local_endpoint_is_refused(server):
-    _, post = send(server + "/page", webmention="http://169.254.169.254/latest/meta-data")
-    assert not post.called
-
-
-@gap("allow_internal_endpoints does not exist yet", raises=TypeError)
-def test_opt_in_allows_a_loopback_endpoint(server):
-    _, post = send(server + "/to-loopback", allow_internal_endpoints=True)
-    assert post.called
-
-
-def test_private_ranges_are_not_refused_by_default(server):
-    """Decision L002: RFC 1918 ranges stay allowed. This passes today and must keep passing."""
-    _, post = send(server + "/to-private")
-    assert post.called
-    assert post.call_args.args[0] == "http://10.0.0.5/wm"
 
 
 # --- Rules that must not change while the gaps above are fixed (these pass today) ---
@@ -224,5 +131,5 @@ def test_discovery_user_agent_mentions_webmention(server, requests_seen):
 
 @gap("the POST's User-Agent does not mention Webmention (spec 3.1.2, MAY)")
 def test_post_user_agent_mentions_webmention(server):
-    _, post = send(server + "/to-private")
-    assert "Webmention" in (post.call_args.kwargs.get("headers") or {}).get("User-Agent", "")
+    _, transport = send(server + "/to-private")
+    assert "Webmention" in transport.sent[0].headers["User-Agent"]

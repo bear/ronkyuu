@@ -9,8 +9,9 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
+from requests.adapters import HTTPAdapter
 
-from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
+from .tools import DEFAULT_MAX_BYTES, DEFAULT_TIMEOUT, fetch, getParser, has_rel, is_html, is_internal_host, parse_link_header, setParser  # noqa: F401 - setParser is re-exported
 from .validators import URLValidator
 
 # User Aaron posts a blog post on his blog
@@ -206,6 +207,38 @@ def discoverEndpoint(
     return (returnCode, endpointURL)
 
 
+# redirects from the endpoint that are followed before giving up
+MAX_POST_REDIRECTS = 5
+
+
+class _InternalEndpoint(Exception):
+    """The endpoint, or a redirect from it, is a loopback, link-local or unspecified address"""
+
+
+class _GuardedAdapter(HTTPAdapter):
+    """Refuses to connect to an internal address (decision L012, L013)
+
+    A Session calls send() for the first request and again for every redirect, so one check here covers every hop
+    while requests follows the redirects itself.
+    """
+
+    def send(self, request, *args, **kwargs):  # pylint: disable=arguments-differ
+        host = urlparse(request.url).hostname
+        if host and is_internal_host(host):
+            raise _InternalEndpoint(host)
+        return super().send(request, *args, **kwargs)
+
+
+def _session(allow_internal):
+    session = requests.Session()
+    session.max_redirects = MAX_POST_REDIRECTS
+    if not allow_internal:
+        adapter = _GuardedAdapter()
+        session.mount("http://", adapter)
+        session.mount("https://", adapter)
+    return session
+
+
 def sendWebmention(
     sourceURL,
     targetURL,
@@ -216,6 +249,7 @@ def sendWebmention(
     timeout=DEFAULT_TIMEOUT,
     debug=False,
     max_bytes=DEFAULT_MAX_BYTES,
+    allow_internal_endpoints=False,
 ):
     """Send to the :targetURL: a WebMention for the :sourceURL:
 
@@ -232,6 +266,9 @@ def sendWebmention(
     :type timeout: float
     :param max_bytes: largest response body to read; None for no limit
     :type max_bytes: int
+    :param allow_internal_endpoints: send even if the endpoint, or a redirect from it, is a loopback, link-local
+        or unspecified address. By default such an endpoint is refused (spec 4.3 and 4.5) and None is returned.
+    :type allow_internal_endpoints: bool
 
     :rtype: HTTPrequest object if WebMention endpoint was valid
     """
@@ -269,13 +306,17 @@ def sendWebmention(
             payload = {"source": sourceURL, "target": originalURL}
             if vouchDomain is not None:
                 payload["vouch"] = vouchDomain
-            result = requests.post(wUrl, data=payload, headers=headers, timeout=timeout)
-            debugOutput.append(f"POST {wUrl} -- {result.status_code}")
-            if result.status_code == 405 and len(result.history) > 0:
-                redirect = result.history[-1]
-                if redirect.status_code == 301 and "Location" in redirect.headers:
-                    result = requests.post(redirect.headers["Location"], data=payload, headers=headers, timeout=timeout)
-                    debugOutput.append("redirected POST {} -- {}".format(redirect.headers["Location"], result.status_code))
+            with _session(allow_internal_endpoints) as session:
+                result = session.post(wUrl, data=payload, headers=headers, timeout=timeout)
+                debugOutput.append(f"POST {wUrl} -- {result.status_code}")
+                if result.status_code == 405 and len(result.history) > 0:
+                    redirect = result.history[-1]
+                    if redirect.status_code == 301 and "Location" in redirect.headers:
+                        result = session.post(redirect.headers["Location"], data=payload, headers=headers, timeout=timeout)
+                        debugOutput.append("redirected POST {} -- {}".format(redirect.headers["Location"], result.status_code))
+    except _InternalEndpoint as error:
+        result = None
+        debugOutput.append(f"refused: {error} is an internal address (pass allow_internal_endpoints=True to send anyway)")
     except (
         requests.exceptions.RequestException,
         requests.exceptions.ConnectionError,

@@ -29,7 +29,8 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
 | [L009](#l009) | File issues for a phase when the phase starts | Accepted |
 | [L010](#l010) | Known gaps are pinned as strict xfail tests, with guard tests beside them | Accepted |
 | [L011](#l011) | A phase is not done until the gap review and the security review are clean | Accepted |
-| [L012](#l012) | How internal endpoint addresses are recognised and refused | Accepted |
+| [L012](#l012) | How internal endpoint addresses are recognised and refused | Accepted (decision 5 superseded by L013) |
+| [L013](#l013) | Check endpoint addresses in a Session adapter; requests follows the redirects | Accepted |
 
 ---
 
@@ -203,7 +204,8 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
 ## L012: How internal endpoint addresses are recognised and refused
 
 - **Status:** Accepted, 2026-12-23. Settles the open points of [L002](#l002), which decided *that* loopback and
-  link-local endpoints are refused; this entry decides *how*.
+  link-local endpoints are refused; this entry decides *how*. Decision 5 and the redirect consequence are
+  **superseded by [L013](#l013)**; the rest stands.
 - **Context:** The resolver on the machine that sends the webmention accepts spellings the `ipaddress` module
   rejects (`2130706433`, `0x7f.1` and `127.1` all resolve to `127.0.0.1`; `0177.0.0.1` is read as decimal), and
   `requests` connects through that same resolver. A hand-written parser of the hostname would disagree with the
@@ -239,3 +241,34 @@ a later reader (or a later maintainer) can tell a deliberate choice from an acci
     `getaddrinfo` instead of trusting it.
 - **Links:** [#69](https://github.com/bear/ronkyuu/issues/69), [#70](https://github.com/bear/ronkyuu/issues/70),
   [L002](#l002).
+
+<a id="l013"></a>
+## L013: Check endpoint addresses in a Session adapter; requests follows the redirects
+
+- **Status:** Accepted, 2026-12-23. Supersedes decision 5 of [L012](#l012) and the consequence about re-POSTed
+  redirects.
+- **Context:** L012 decided to send the POST with `allow_redirects=False` and follow `301`, `302`, `307` and `308`
+  ourselves, so that every hop could be checked. That worked, but it re-implemented what `requests` already does
+  (the redirect limit, `TooManyRedirects`, `response.history`, dropping `Authorization` and `Cookie` when a
+  redirect leaves the host), and it changed behaviour nobody had asked to change: a `301` or `302` re-POSTed the body
+  where `requests` turns the request into a GET. A review of that draft found it would have resent the caller's
+  credentials to another host. `requests` offers a place to hook every hop: a `Session` calls the mounted
+  adapter's `send()` for the first request and again for every redirect.
+- **Decision:**
+  1. `sendWebmention` POSTs through a `requests.Session` with a small `HTTPAdapter` subclass mounted for `http://`
+     and `https://`. Its `send()` resolves the request's host with `getaddrinfo` and refuses internal addresses as
+     L012 decided (decisions 1 to 4 and 6 to 7 of L012 are unchanged).
+  2. `requests` follows the redirects, with `session.max_redirects = 5`. Its handling of methods, history and
+     credentials is kept. The existing retry after a `405` that follows a `301` stays, and goes through the same
+     check because it uses the same session.
+  3. With `allow_internal_endpoints=True` the adapter is not mounted.
+- **Consequences:**
+  - There is no change in how redirected POSTs are sent, so nothing about redirects goes in the release notes
+    except that every hop is now checked. The 5-hop limit is lower than the `requests` default of 30.
+  - The code is shorter and relies on `requests` for the hard parts. It does depend on `Session.send` calling the
+    adapter for every hop, which `requests` documents and its tests cover.
+  - The tests replace `HTTPAdapter.send` on the network side, so the real redirect logic runs in them.
+  - A `Session` is now created per call, a first step towards the Phase 2 item "reuse a Session".
+  - The limits in L012 stand: DNS rebinding between check and connection, and a configured proxy that resolves the
+    name itself.
+- **Links:** [#69](https://github.com/bear/ronkyuu/issues/69), [L012](#l012).

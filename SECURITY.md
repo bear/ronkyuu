@@ -30,11 +30,21 @@ example `findMentions()`, `discoverEndpoint()`, `sendWebmention()` and
 webmention receiver handling a `source` URL submitted by a stranger, should:
 
 - refuse URLs that resolve to private, loopback or link-local addresses
-  (server-side request forgery),
+  (server-side request forgery). `sendWebmention()` already refuses to POST to
+  an endpoint, or follow a redirect to one, that resolves to a loopback,
+  link-local or unspecified address; private ranges such as 10.0.0.0/8 are
+  still allowed, and so are all the URLs the other functions fetch,
 - pass a `timeout` where the function accepts one (for example `findMentions()`
   and `discoverEndpoint()`) so a slow server cannot hold a worker
   indefinitely, and
 - bound the size of the responses they are willing to process.
 
-These are the application's responsibility, not something the library enforces.
+Those are the application's responsibility. The endpoint check in
+`sendWebmention()` is a guard, not a sandbox: it looks at the addresses the
+system resolver returns just before connecting, so a DNS answer that changes
+between the check and the connection (DNS rebinding) is not caught, and when
+`HTTP_PROXY` or `HTTPS_PROXY` is set the proxy resolves the name and connects,
+so the check says nothing about where the request goes. Pass
+`allow_internal_endpoints=True` to turn the check off, for example to send to a
+test server on your own machine.
 Vulnerabilities in ronkyuu's own parsing and URL handling are in scope.

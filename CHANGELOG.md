@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- `sendWebmention` refuses to POST a webmention to a loopback, link-local or unspecified address, whether the endpoint was discovered or passed as `webmention=` (spec 4.3 and 4.5). It returns `None`, and with `debug=True` the output says why. Addresses are judged by what the system resolver returns for the host, so `127.1`, `2130706433` and `localhost` are caught; IPv4-mapped IPv6 is unwrapped. Private ranges such as 10.0.0.0/8 are still allowed. Pass `allow_internal_endpoints=True` to send anyway, for example to a test server. The same check runs on every redirect from the endpoint, and at most 5 redirects are followed. This does not stop DNS rebinding or a proxy that resolves the name; see `SECURITY.md`.
 - `discoverEndpoint` only looks for `<link>` and `<a>` endpoints in HTML responses (`text/html`, `application/xhtml+xml`, or no `Content-Type` at all), as spec 3.1.2 requires. A `text/plain` or JSON body that happens to contain `<link rel="webmention">` no longer supplies an endpoint. `Link` headers are still read from any response.
 
 ### Fixed
